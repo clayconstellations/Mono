@@ -6,7 +6,7 @@ A music-making app that deals one task at a time, chosen at random from everythi
 
 - Edit `web/core.js`, `web/ui.js` and `web/template.html`, never `mono.html` directly.
 - After any edit, run `python3 web/build.py` and commit the regenerated `mono.html` and `dist/mono-artifact.html` alongside the sources.
-- Testing on a phone: publish `dist/mono-artifact.html` to the private claude.ai artifact. Opening `mono.html` from Files or a chat preview doesn't run scripts.
+- Testing on a phone: republish `mono.html` (as `index.html`) to the private claude.ai artifact https://claude.ai/artifact/89GXjBrgpTGS94MYfbtVZg. It declares `db`, `user` and `downloads`. Opening `mono.html` from Files or a chat preview doesn't run scripts.
 - Tests: `node --test web/test/*.test.js`. Add tests for any change to `core.js` logic.
 - `core.js` ends with a Node `module.exports` block, introduced by the `// --- Node export` marker; `build.py` cuts at that marker. Keep the marker and add new exports there.
 - `core.js` must stay free of DOM/Canvas code. It is the portable model layer (iOS, MIDI and plugin versions later). In the page, its top-level names are globals that `ui.js` uses directly.
