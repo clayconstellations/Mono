@@ -20,7 +20,7 @@ A track starter. It deals one task at a time, chosen at random from a fixed plan
 - Drawing (`deal`): weight the ready points with `pointWeight` (material first, tempo and key early, polish and mix late, a strong pull toward the track the last card worked on) and never deal the same task twice in a row while anything else is ready. When nothing is ready the song is finished (`song.done`, `song.ended`).
 - B and C open (`unlock`) as copies of A once A's material points are settled, so their cards reshape a copy and Skip keeps A's version.
 - A card that edits existing material starts from that material and never regenerates it. Sound cards never use a demo pattern: they audition the sound itself (pad, and on every knob move when the loop isn't already playing that track).
-- Every card can be skipped (`skip`, free). Helpers: one per `HELPER_EVERY` (4) completed cards. Pass (`pass`) puts the card back for later; Reroll (`reroll`) gives the same card a new seed.
+- Every card can be skipped (`skip`, free). Done on a part card (beat, fill, chord rhythm, bassline, melody) with nothing on it is unavailable; only Skip leaves it empty. Helpers: one per `HELPER_EVERY` (4) completed cards. Pass (`pass`) puts the card back for later; Reroll (`reroll`) gives the same card a new seed.
 - Every draw is seeded from `song.rng`, a stream that lives in the song, so a saved song replays and a seed reproduces a whole path. Never use `Math.random` in `core.js`. Card generators take the card's own `seed`.
 - Run mode ends (`song.ended`) after `RUN_CARDS` cards of `RUN_SECS` each.
 - `song.current` is the card on screen, with its draft (`card.draft`) and choice (`card.result`). It is saved, so a reload resumes mid-card. Drafts must survive JSON (no `undefined` as a value).
@@ -47,7 +47,7 @@ A track starter. It deals one task at a time, chosen at random from a fixed plan
 ## Engines
 
 - For now: compact WebAudio voices in `core.js` (`playSynth`, `playDrum`, `buildFx`) behind `Engine`. The ports of Tessera's synth, Pixy's and Drumroll's drums and Orbital's effect chain replace them behind the same `Engine.play(event, time)` call.
-- Export renders `song.order` once for the mix and once for every stem (`Engine(ctx, song, {only})`, which mutes the other tracks), as a zip of WAVs through the `downloads` capability when it's there.
+- Export renders `song.order` once for the mix and once for every stem (`Engine(ctx, song, {only})`, which mutes the other tracks), as a zip of WAVs through the `downloads` capability when it's there. The offline render makes voices a second ahead (`renderPlan`); scheduling a whole song's voices at once is many times slower.
 
 ## Design rules (template.html, ui.js)
 

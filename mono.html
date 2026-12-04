@@ -2091,6 +2091,9 @@ function zipStore(files) {
      The card on the table
      ========================================================================== */
   const paramName = (k) => { const d = DESIGN_KNOBS.find((x) => x[0] === k) || DRUM_KNOBS.find((x) => x[0] === k); return d ? d[1] : k; };
+  const PART_CARDS = ['beat', 'fill', 'comp', 'bassline', 'melody'];
+  const emptyPart = (card) => PART_CARDS.includes(card.task) && Array.isArray(card.draft) && !(card.task === 'bassline' || card.task === 'melody' ? card.draft.some(isHit) : card.draft.some((l) => l.some(isHit)));
+  const markDone = () => { const b = cardEl && cardEl.querySelector('#doneBtn'); if (b && song.current) b.disabled = emptyPart(song.current); };
   const ensureDraft = (card) => { if (card.draft === undefined && card.given !== undefined) card.draft = clone(card.given); };
   let cardEl = null, toolEl = null;
   /* what the card is about, in the player's words: the track, the part, the section */
@@ -2127,7 +2130,7 @@ function zipStore(files) {
     if (!tool.roll || (card.task === 'chords' && card.kind === 'pick')) die.classList.add('hidden');
     el.querySelector('#doneBtn').addEventListener('click', finish);
     el.querySelector('#skipBtn').addEventListener('click', skipCard);
-    refreshTool();
+    refreshTool(); markDone();
     if (anim && !reduceMotion) { el.classList.add('dealing'); el.addEventListener('animationend', () => el.classList.remove('dealing'), { once: true }); }
     renderHeader(); renderStrip(); replan(true);
   }
@@ -2140,6 +2143,7 @@ function zipStore(files) {
   function changed(commit) {
     const card = song.current;
     if (card && card.draft !== undefined && card.draft !== null) card.result = Object.assign({}, card.result, { draft: card.draft });
+    markDone();
     if (listen) { listen = null; renderStrip(); replan(true); } else replan(false);
     if (commit) save();
   }
@@ -2159,7 +2163,7 @@ function zipStore(files) {
     };
     if (cardEl && !reduceMotion) { cardEl.classList.add('leaving'); setTimeout(next, 240); } else next();
   }
-  const finish = () => leave((card) => { if (card.draft !== undefined && card.draft !== null && card.result && card.result.pick == null) card.result.draft = card.draft; complete(song, card.result || (card.draft != null ? { draft: card.draft } : {})); });
+  const finish = () => song.current && emptyPart(song.current) ? skipCard() : leave((card) => { if (card.draft !== undefined && card.draft !== null && card.result && card.result.pick == null) card.result.draft = card.draft; complete(song, card.result || (card.draft != null ? { draft: card.draft } : {})); });
   const skipCard = () => leave(() => skip(song));
 
   /* ---------- header and strip ---------- */
@@ -2340,7 +2344,13 @@ function zipStore(files) {
     const len = plan.length + 2.5;
     const off = new OfflineAudioContext(2, Math.ceil(len * EXPORT_SR), EXPORT_SR);
     const eng = new Engine(off, pv, { dry: !!only, only, samples });
-    for (const e of plan.events) eng.play(Object.assign({ tempo: pv.tempo }, e), e.t + 0.02);
+    /* voices are made a second ahead of the render, not all at once: thousands
+       of idle nodes in the graph make an offline render many times slower */
+    const evs = plan.events.filter((e) => !only || e.track === only).sort((a, b) => a.t - b.t);
+    let next = 0;
+    const feed = (until) => { for (; next < evs.length && evs[next].t < until; next++) eng.play(Object.assign({ tempo: pv.tempo }, evs[next]), evs[next].t + 0.02); };
+    if (off.suspend) { feed(1.5); for (let t = 1; t < len; t++) off.suspend(t).then(() => { feed(t + 1.5); off.resume(); }); }
+    else feed(Infinity);
     const buf = await off.startRendering();
     return [buf.getChannelData(0), buf.getChannelData(1)];
   }
