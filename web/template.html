@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mono</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Mono: one card at a time on a plain console surface. Pixy and Orbital's
+   language (raised .cap keys and knobs, Oxanium / Chakra Petch / JetBrains
+   Mono) with a theme of cards: new tasks are dealt and flip in, each
+   category has its own face colour and glyph, and the path strip is the
+   row of cards played so far.
+   Colour has jobs:
+     yellow   on / selected / highlighted         (--hold)
+     cyan     playing now (the playhead)          (--now)
+   Category colours (--c-*) stay clear of both. */
+:root {
+  --bg: #E3E6EB; --panel: #F4F6F9; --well: #D8DDE5; --felt: #D6DBE3;
+  --ink: #101521; --muted: #556076; --edge: #A9B3C3; --shadow: #A9B1C0;
+  --cap-hi: #FFFFFF; --cap-lo: #E3E7EE; --track: rgba(16,21,33,.12);
+  --now: #0092B8; --hold: #F2C200; --on-ink: #15120A;
+  --c-sound: #7C5CE6; --c-rhythm: #E0582E; --c-pitch: #2E9E68; --c-structure: #4F6FE0;
+  --c-movement: #D9466F; --c-mix: #6F7A92; --c-song: #C0661A; --c-judge: #3A4256;
+  --face: #FBFCFE;
+  --font-head: 'Oxanium', 'Eurostile', system-ui, sans-serif;
+  --font-ui: 'Chakra Petch', 'Eurostile', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  box-sizing: border-box;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #070A10; --panel: #0C111B; --well: #0E1320; --felt: #0A0E17;
+    --ink: #E4E9F3; --muted: #8590A8; --edge: #2B3650; --shadow: #000;
+    --cap-hi: #1E2638; --cap-lo: #141B29; --track: rgba(255,255,255,.08);
+    --now: #3BE0FF; --hold: #FFD21F;
+    --c-sound: #A98BFF; --c-rhythm: #FF7D52; --c-pitch: #5FD39A; --c-structure: #7F9BFF;
+    --c-movement: #FF6B91; --c-mix: #A9B2C8; --c-song: #FFA040; --c-judge: #C4BFDD;
+    --face: #111827;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #070A10; --panel: #0C111B; --well: #0E1320; --felt: #0A0E17;
+  --ink: #E4E9F3; --muted: #8590A8; --edge: #2B3650; --shadow: #000;
+  --cap-hi: #1E2638; --cap-lo: #141B29; --track: rgba(255,255,255,.08);
+  --now: #3BE0FF; --hold: #FFD21F;
+  --c-sound: #A98BFF; --c-rhythm: #FF7D52; --c-pitch: #5FD39A; --c-structure: #7F9BFF;
+  --c-movement: #FF6B91; --c-mix: #A9B2C8; --c-song: #FFA040; --c-judge: #C4BFDD;
+  --face: #111827;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  margin: 0; color: var(--ink); background: var(--bg); overflow: hidden;
+  font: 500 15px/1.45 var(--font-ui); -webkit-text-size-adjust: 100%;
+}
+button { font-family: inherit; }
+.app {
+  max-width: 560px; height: 100%; margin: 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  gap: 10px;
+}
+
+/* ---------- key: the shared raised button ---------- */
+.cap {
+  position: relative; border: 1.5px solid var(--edge); border-radius: 10px;
+  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo));
+  color: var(--ink); cursor: pointer; box-shadow: 0 4px 0 var(--shadow);
+  transition: transform .07s, box-shadow .07s, background-color .12s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.cap:active, .cap.pressed { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+.cap:focus-visible { outline: 2px solid var(--hold); outline-offset: 3px; }
+.cap.lit, .cap[aria-pressed="true"] {
+  background: var(--hold); color: var(--on-ink); border-color: transparent;
+  transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
+}
+.cap:disabled { opacity: .35; cursor: default; }
+
+/* ---------- header: fixed on every card ---------- */
+header.top { display: flex; align-items: center; gap: 7px; height: 44px; }
+header .cap { width: 42px; height: 38px; flex: none; }
+#play .ic-stop, #play.lit .ic-play { display: none; }
+#play.lit .ic-stop { display: block; }
+.readout {
+  flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; width: 52px; height: 38px; border-radius: 10px;
+  background: var(--well); border: 1.5px solid var(--edge); box-shadow: inset 0 2px 0 rgba(0,0,0,.12); user-select: none;
+}
+.readout b { font: 700 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.readout span { font: 600 8px/1 var(--font-ui); letter-spacing: .16em; color: var(--muted); }
+.readout.open { background: var(--hold); border-color: transparent; color: var(--on-ink); }
+.readout.open span { color: var(--on-ink); }
+.spacer { flex: 1 1 0; min-width: 0; }
+.helpers { display: flex; align-items: center; gap: 5px; }
+.helpers .count { min-width: 26px; text-align: center; font: 700 14px/1 var(--font-mono); }
+header .helpers .cap { width: 36px; }
+#doneMark { width: 22px; height: 22px; border-radius: 50%; display: none; place-items: center; background: var(--hold); color: var(--on-ink); flex: none; }
+#doneMark.on { display: grid; }
+
+/* ---------- the table and its card ---------- */
+.table { position: relative; perspective: 1200px; min-height: 0; display: grid; }
+.card {
+  position: relative; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0;
+  background: var(--face); border: 1.5px solid var(--edge); border-radius: 18px;
+  box-shadow: 0 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
+  padding: 14px 14px 12px; transform-origin: 50% 60%; backface-visibility: hidden; overflow: hidden;
+}
+.card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--cc, var(--edge)); }
+.card .corner { position: absolute; top: 14px; left: 14px; width: 26px; height: 26px; color: var(--cc); }
+.card .corner.r { left: auto; right: 14px; transform: rotate(180deg); opacity: .5; }
+.card .title { text-align: center; margin-top: 4px; }
+.card h2 { font: 700 clamp(26px, 8vw, 38px)/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; margin: 6px 0 4px; }
+.card .target { font: 600 12px/1.2 var(--font-ui); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.card .target i { font-style: normal; color: var(--cc); }
+.timer { height: 4px; border-radius: 2px; background: var(--track); margin: 8px 6px 0; overflow: hidden; visibility: hidden; }
+.timer i { display: block; height: 100%; width: 100%; background: var(--cc); transform-origin: left; }
+.run .timer { visibility: visible; }
+.tool { min-height: 0; display: grid; align-content: center; justify-items: center; padding: 8px 0; gap: 10px; }
+.cardfoot { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 12px; align-items: center; height: 56px; }
+#doneBtn { width: 64px; height: 50px; border-radius: 14px; }
+.card.dealing { animation: deal .55s cubic-bezier(.2,.9,.25,1.05) both; }
+@keyframes deal {
+  0% { transform: translate(40%, -30%) rotateY(-100deg) rotateZ(8deg) scale(.85); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+.card.leaving { animation: leave .28s ease-in both; pointer-events: none; }
+@keyframes leave { to { transform: translate(-30%, 55%) rotateZ(-10deg) scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card.dealing, .card.leaving { animation-duration: .01s; } }
+
+/* ---------- tools ---------- */
+.opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 380px; }
+.opts.two .opt { height: 150px; }
+.opt { height: 112px; border-radius: 14px; flex-direction: column; gap: 6px; font: 700 18px/1.1 var(--font-head); letter-spacing: .06em; }
+.opt small { font: 600 11px/1.2 var(--font-mono); letter-spacing: 0; opacity: .8; }
+.opt .wild { position: absolute; top: 6px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--cc); }
+.opt.lit .wild { background: var(--on-ink); }
+.meters { display: flex; gap: 3px; align-items: flex-end; height: 18px; }
+.meters i { width: 6px; border-radius: 2px; background: currentColor; opacity: .7; }
+.grid { display: grid; gap: 3px; width: 100%; max-width: 420px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.grid.drums { grid-auto-rows: clamp(30px, 6.5vh, 48px); }
+.grid.drums .cell { aspect-ratio: auto; }
+.cell { aspect-ratio: 1; border-radius: 4px; background: var(--well); border: 1px solid var(--edge); position: relative; }
+.cell.beat { background: color-mix(in srgb, var(--well) 70%, var(--ink) 8%); }
+.cell.on { background: var(--cc); border-color: transparent; }
+.cell.rest::after { content: ''; position: absolute; left: 25%; right: 25%; top: 50%; height: 2px; background: var(--muted); }
+.cell.now { box-shadow: 0 0 0 2px var(--now); }
+.lanelbl { font: 600 9px/1 var(--font-ui); letter-spacing: .1em; color: var(--muted); align-self: center; text-transform: uppercase; }
+.bars { display: grid; gap: 3px; width: 100%; max-width: 420px; height: min(260px, 38vh); touch-action: none; user-select: none; -webkit-user-select: none; }
+.bar { position: relative; border-radius: 4px; background: var(--well); border: 1px solid var(--edge); overflow: hidden; }
+.bar.off { opacity: .25; }
+.bar i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--cc); }
+.bar.unset i { background: transparent; border-top: 2px dashed var(--muted); }
+.bar b { position: absolute; left: 0; right: 0; height: 12%; background: var(--cc); border-radius: 3px; }
+.bar span { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font: 600 8.5px/1 var(--font-mono); color: var(--ink); }
+.bar.now { box-shadow: 0 0 0 2px var(--now); }
+.keys { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.keys .cap { min-width: 44px; height: 40px; padding: 0 10px; font: 700 13px/1 var(--font-head); letter-spacing: .08em; }
+.keys .cap.sm { min-width: 36px; height: 32px; font-size: 11px; }
+.knobgrid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 10px 2px; width: 100%; max-width: 420px; --accent: var(--cc); }
+.knob {
+  --rot: 0deg; display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; -webkit-tap-highlight-color: transparent; outline: none;
+}
+.knob-dial { position: relative; width: var(--kd, 56px); height: var(--kd, 56px); }
+.knob-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.knob-dial .trk { fill: none; stroke: var(--track); stroke-width: 4; stroke-linecap: round; }
+.knob-dial .val { fill: none; stroke: var(--accent, var(--ink)); stroke-width: 4; stroke-linecap: round; }
+.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 0 3px 0 var(--shadow); }
+.knob-ptr { position: absolute; inset: 0; transform: rotate(var(--rot)); }
+.knob-ptr::after { content: ''; position: absolute; top: 10%; left: 50%; width: 2.5px; height: 30%; background: var(--ink); border-radius: 2px; transform: translateX(-50%); }
+.knob-value { font: 500 10.5px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
+.knob-label { font: 600 9.5px/1.15 var(--font-ui); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; text-align: center; max-width: 100%; white-space: nowrap; overflow: hidden; }
+.knob.active .knob-cap, .knob:focus-visible .knob-cap { box-shadow: 0 0 0 2px var(--hold), 0 3px 0 var(--shadow); }
+.knob.active .knob-value, .knob:focus-visible .knob-value { background: var(--hold); color: var(--on-ink); }
+.knob.big { --kd: 120px; }
+.knob.big .knob-value { font-size: 20px; }
+.chip { font: 700 13px/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; color: var(--cc); }
+.namefield {
+  width: 100%; max-width: 360px; height: 64px; border-radius: 12px; border: 1.5px solid var(--edge); background: var(--well);
+  color: var(--ink); text-align: center; font: 700 24px/1 var(--font-head); letter-spacing: .06em; box-shadow: inset 0 2px 0 rgba(0,0,0,.12);
+}
+.namefield:focus { outline: 2px solid var(--hold); }
+.faders { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 400px; --accent: var(--cc); }
+.fader { display: grid; justify-items: center; gap: 6px; }
+.dragbox {
+  position: relative; width: 48px; height: min(230px, 34vh); border-radius: 10px; background: var(--well); border: 1.5px solid var(--edge);
+  box-shadow: inset 0 2px 0 rgba(0,0,0,.12); touch-action: none; cursor: ns-resize; overflow: hidden;
+}
+.dragbox i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--cc); opacity: .85; }
+.dragbox.active { border-color: var(--hold); }
+.matrix { display: grid; gap: 6px; }
+.matrix .cap { width: 52px; height: 44px; font: 700 12px/1 var(--font-head); }
+.matrix .cap.muted { opacity: .4; }
+.slots { display: grid; grid-template-columns: repeat(4, 64px); gap: 10px; }
+.slots .cap { height: 72px; font: 700 22px/1 var(--font-head); }
+.slots .cap.empty { color: var(--muted); }
+.notes { display: grid; gap: 3px; width: 100%; max-width: 420px; height: min(280px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; }
+
+/* ---------- dice slider ---------- */
+.dicefield { width: 100%; }
+.dicetrack {
+  --dh: 40px; position: relative; width: 100%; height: var(--dh); border-radius: 10px; overflow: hidden; cursor: pointer;
+  background: var(--well); border: 1.5px solid var(--edge); box-shadow: inset 0 2px 0 rgba(0,0,0,.12);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.dicetrack.hidden { visibility: hidden; }
+.dicetrack .fill { position: absolute; inset: auto auto 0 0; height: 4px; width: 0%; background: var(--hold); }
+.die {
+  position: absolute; top: 0; left: 0; width: calc(var(--dh) - 3px); height: calc(var(--dh) - 3px); border-radius: 7.5px; z-index: 2;
+  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: calc(var(--dh) * .2); background: #F7F9FC;
+  transition: left .5s cubic-bezier(.3,.9,.3,1.1), transform .5s cubic-bezier(.3,.9,.3,1.1);
+}
+.die i { width: 4.5px; height: 4.5px; border-radius: 50%; background: #0E1320; place-self: center; }
+.die i:nth-child(1) { grid-area: 1 / 1; } .die i:nth-child(2) { grid-area: 1 / 3; } .die i:nth-child(3) { grid-area: 2 / 2; }
+.die i:nth-child(4) { grid-area: 3 / 1; } .die i:nth-child(5) { grid-area: 3 / 3; }
+.dicetrack.dragging .die { transition: none; }
+
+/* ---------- strip: listen to the song, and the path of cards ---------- */
+.strip { display: grid; gap: 8px; }
+.secs { display: flex; gap: 8px; height: 46px; }
+.sec {
+  flex: 0 1 72px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: var(--well); padding: 4px 6px;
+  display: grid; grid-template-columns: 12px repeat(5, minmax(0, 1fr)); gap: 2px; align-items: stretch; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.sec b { font: 700 11px/1 var(--font-head); align-self: center; }
+.sec i { border-radius: 2px; background: var(--track); }
+.sec i.has { background: var(--ink); opacity: .7; }
+.sec i.muted { background: transparent; border: 1px dashed var(--muted); }
+.sec i.solo { background: var(--hold); opacity: 1; }
+.sec.listen { border-color: var(--now); box-shadow: 0 0 0 1px var(--now); }
+.sec.playing b { color: var(--now); }
+.path { display: flex; gap: 3px; height: 26px; align-items: center; overflow: hidden; }
+.pc { flex: none; width: 15px; height: 21px; border-radius: 3px; background: var(--cc); display: grid; place-items: center; color: var(--face); position: relative; }
+.pc svg { width: 11px; height: 11px; }
+.pc.passed { background: transparent; border: 1.5px dashed var(--cc); color: var(--cc); }
+.pc.cur { box-shadow: 0 0 0 2px var(--hold); }
+
+/* ---------- sheet (new song, theme) ---------- */
+.sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.45); z-index: 50; }
+.sheet.open { display: grid; }
+.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 0 6px 0 var(--shadow); min-width: 260px; }
+.sheet .row { display: flex; gap: 12px; }
+.sheet .cap { width: 64px; height: 56px; }
+.sheet h3 { margin: 0; font: 700 22px/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; }
+.end .path { flex-wrap: wrap; height: auto; max-width: 300px; justify-content: center; }
+.toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--panel); border: 1.5px solid var(--edge); border-radius: 10px; padding: 8px 14px; font: 600 12px/1 var(--font-mono); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+.toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <button id="play" class="cap" type="button" aria-label="Play" title="Play">
+      <svg class="ic-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>
+      <svg class="ic-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+    </button>
+    <div id="tempoOut" class="readout" title="Tempo"><b>110</b><span>BPM</span></div>
+    <div id="swingOut" class="readout" title="Swing"><b>50</b><span>SWING</span></div>
+    <div class="spacer"></div>
+    <span id="doneMark" title="Complete" aria-label="Complete"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <div class="helpers">
+      <span class="count" id="helperCount" title="Helpers">0</span>
+      <button id="passBtn" class="cap" type="button" aria-label="Pass: another card" title="Pass">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="10" height="14" rx="2"/><path d="M16 9l4 3-4 3M20 12h-6.5"/></svg>
+      </button>
+      <button id="rerollBtn" class="cap" type="button" aria-label="Reroll this card" title="Reroll">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 8a8 8 0 1 0 1 6"/><path d="M20 3v5h-5"/></svg>
+      </button>
+    </div>
+    <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
+    </button>
+    <button id="menuBtn" class="cap" type="button" aria-label="New song" title="New song">
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="12" height="16" rx="2"/><path d="M9 8h4M9 12h4" opacity=".55"/><path d="M19 15v6M16 18h6"/></svg>
+    </button>
+  </header>
+
+  <section class="table" id="table"></section>
+
+  <footer class="strip">
+    <div class="secs" id="secs" aria-label="Sections"></div>
+    <div class="path" id="path" aria-label="Path"></div>
+  </footer>
+</main>
+
+<div class="sheet" id="menu" role="dialog" aria-label="New song">
+  <div class="panel">
+    <h3>Mono</h3>
+    <div class="row">
+      <button class="cap" type="button" id="newOpen" aria-label="New song, open" title="New song">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7.5 15.5a3.5 3.5 0 1 1 0-7c3 0 6 7 9 7a3.5 3.5 0 1 0 0-7c-3 0-6 7-9 7z"/></svg>
+      </button>
+      <button class="cap" type="button" id="newRun" aria-label="New run: five timed cards" title="Run">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3h4"/></svg>
+      </button>
+      <button class="cap" type="button" id="themeBtn" aria-label="Light or dark" title="Theme">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+<div class="sheet end" id="endSheet" role="dialog" aria-label="Run over">
+  <div class="panel">
+    <h3 id="endName">Mono</h3>
+    <div class="path" id="endPath"></div>
+    <div class="row">
+      <button class="cap" type="button" id="endExport" aria-label="Export" title="Export"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg></button>
+      <button class="cap" type="button" id="endAgain" aria-label="New run" title="Again"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 8a8 8 0 1 0 1 6"/><path d="M20 3v5h-5"/></svg></button>
+      <button class="cap" type="button" id="endMore" aria-label="Keep going in open mode" title="Keep going"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7.5 15.5a3.5 3.5 0 1 1 0-7c3 0 6 7 9 7a3.5 3.5 0 1 0 0-7c-3 0-6 7-9 7z"/></svg></button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*CORE*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>
