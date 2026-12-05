@@ -231,38 +231,41 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .opt.dragnum small { letter-spacing: .14em; }
 /* after the cards: the map of every part */
 .card.map h2 { margin-left: 4px; justify-content: center; text-align: center; }
-.card.map { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-.mapsong { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; align-content: start; padding: 10px 0 14px; }
-.mapparts { display: grid; grid-template-columns: 62px repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
-.cap.mapkey { height: clamp(34px, 5.6vh, 46px); border-radius: 9px; font: 700 11px/1 var(--font-head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 2px; }
-.cap.mapkey.made { color: var(--cc); }
-.mapkey.none { height: clamp(34px, 5.6vh, 46px); }
-.maphead { font: 700 14px/1 var(--font-head); text-align: center; align-self: center; }
+.card.map { grid-template-rows: auto minmax(0, 1fr) auto; }
 .maprow { font: 600 10px/1 var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); align-self: center; }
-/* the roll */
-.rollwrap { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px; width: 100%; max-width: 420px; height: min(330px, 44vh); }
-.rollgut { display: grid; grid-auto-rows: 1fr; }
-.rollgut span { font: 600 8.5px/1 var(--font-mono); color: var(--muted); align-self: center; text-align: right; }
-.rollgut span.home { color: var(--cc); font-weight: 700; }
-.roll { position: relative; border-radius: 8px; background: var(--well); border: 1.5px solid var(--edge); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
-.roll .rowline { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); pointer-events: none; }
-.roll .rowline.home { background: color-mix(in srgb, var(--cc) 12%, transparent); }
-.roll .colline { position: absolute; top: 0; bottom: 0; width: 6.25%; border-left: 1px solid color-mix(in srgb, var(--edge) 35%, transparent); pointer-events: none; }
-.roll .colline.beat { border-left-color: var(--edge); }
-.roll .colline.now { background: color-mix(in srgb, var(--now) 30%, transparent); }
-.roll::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% / var(--rows)); background: color-mix(in srgb, var(--ink) 9%, transparent); border-top: 1.5px solid var(--edge); pointer-events: none; }
-.rollnotes { position: absolute; inset: 0; pointer-events: none; }
-.rollnotes b { position: absolute; width: 6.25%; height: calc(100% / var(--rows)); background: var(--cc); border-radius: 3px; z-index: 2; }
-.rollnotes u { position: absolute; height: calc(100% / var(--rows)); background: var(--cc); opacity: .35; border-radius: 3px; }
-.rollnotes b.restmark { bottom: 0; background: transparent; z-index: 3; }
-.rollnotes b.restmark::after { content: ''; position: absolute; left: 20%; right: 20%; top: 50%; height: 2.5px; margin-top: -1px; background: var(--ink); border-radius: 2px; }
-/* order */
-.timeline { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: 52px; gap: 6px; width: 100%; max-width: 400px; min-height: 130px; align-content: start; padding: 8px; border-radius: 12px; background: var(--well); border: 1.5px solid var(--edge); }
-.clip { font: 700 15px/1 var(--font-head); border-radius: 9px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-.clip.alt, .palette .cap.alt { color: var(--cc); }
-.clip.now { box-shadow: 0 0 0 2px var(--now); }
-.clip.dragging { z-index: 5; opacity: .85; box-shadow: 0 0 0 2px var(--hold); }
-.palette .cap { min-width: 48px; height: 46px; font-size: 15px; }
+/* loop editors and the arrangement map */
+.grid.drums { grid-auto-rows: clamp(26px, 5.6vh, 44px); }
+button.lanelbl { border: 0; background: none; padding: 0; height: 100%; text-align: left; cursor: pointer; border-radius: 4px; }
+button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left: 2px; }
+.cap.gate:disabled { opacity: .22; }
+.seq .gates + .gates { margin-top: -2px; }
+.scol.tied::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--hold); }
+.seq.tight { gap: 4px; }
+.seq.tight .sliders { height: clamp(84px, 30vh - 110px, 190px); }
+.seq.tight .cap.gate { height: clamp(21px, 3.3vh, 30px); }
+.seq.short .sliders { height: min(170px, 22vh); }
+.stack { width: 100%; display: grid; justify-items: center; }
+.knobgrid.mini { --kd: clamp(30px, 4.8vh, 46px); gap: 4px 2px; align-items: start; }
+.knobgrid.mini .knob { gap: 1px; }
+.knobgrid.mini .knob-label { font-size: 8px; letter-spacing: .04em; }
+.knobgrid.mini .knob-value { font-size: 9.5px; }
+.cap.wavekey { width: clamp(34px, 5.2vh, 46px); height: clamp(34px, 5.2vh, 46px); border-radius: 10px; justify-self: center; padding: 0; color: var(--cc); }
+.keys .cap.wide { min-width: 84px; height: 48px; }
+.mapbody { display: grid; gap: 12px; align-content: start; min-height: 0; padding-top: 6px; }
+.arr { display: flex; gap: 3px; height: 58px; }
+.arrsec { flex: 1 1 0; min-width: 0; border-radius: 7px; border: 1.5px solid var(--edge); background: var(--well); color: var(--ink); display: grid; grid-template-rows: 1fr 1fr 5px; justify-items: center; align-items: center; padding: 3px 0 4px; cursor: pointer; font: 700 11px/1 var(--font-head); }
+.arrsec b { color: var(--c-rhythm); } .arrsec i { font-style: normal; color: var(--c-pitch); }
+.arrsec u { width: 70%; height: 3px; border-radius: 2px; text-decoration: none; }
+.arrsec u.sw { background: linear-gradient(90deg, transparent, var(--c-movement)); }
+.arrsec.now { border-color: var(--now); box-shadow: 0 0 0 1px var(--now); }
+.arrsec.held { border-style: dashed; }
+.mrow { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 6px; align-items: start; }
+.mrow .maprow { padding-top: 12px; }
+.mkeys { display: flex; flex-wrap: wrap; gap: 6px; }
+.mkeys .cap.mapkey { height: clamp(30px, 4.9vh, 40px); min-width: 58px; padding: 0 8px; font-size: 10.5px; white-space: nowrap; }
+.sec.loop { flex: 0 1 62px; display: grid; grid-template-columns: 1fr; place-items: center; padding: 0 2px; }
+.sec.loop b { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.secs .gap { flex: 0 0 4px; }
 
 /* ---------- reroll: the one helper, a die and how many are left ---------- */
 #rerollBtn { width: 88px; height: 50px; border-radius: 14px; gap: 9px; font: 700 15px/1 var(--font-mono); }
@@ -319,7 +322,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
       <svg class="ic-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>
       <svg class="ic-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
     </button>
-    <div id="tempoOut" class="readout" title="Tempo"><b>110</b><span>BPM</span></div>
+    <div id="tempoOut" class="readout" title="Tempo"><b>124</b><span>BPM</span></div>
     <div id="swingOut" class="readout" title="Swing"><b>50</b><span>SWING</span></div>
     <div class="spacer"></div>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">

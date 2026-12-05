@@ -1,6 +1,6 @@
 # Mono
 
-An acid-track starter that shows one task at a time, dealt at random from a fixed plan. You put all your creativity into that one card, and 33 cards later you have an A, B and C part for a drum machine and a 303-style bass, each with a variation and a fill, to arrange, play, edit and export.
+An acid-track starter that shows one task at a time, dealt at random from a fixed plan. You put all your creativity into that one card. The cards make loops and sounds for a drum machine and a 303-style bass; about thirty cards later the app arranges them into a track that you can play, edit loop by loop and export.
 
 - `docs/design.md`: the brief, with a revision note on top.
 - `web/`: sources (`core.js` model, deck, generators and engines; `ui.js` the card screens; `template.html` the shell). Build with `python3 web/build.py`; test with `node --test web/test/*.test.js`.
