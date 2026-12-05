@@ -24,9 +24,9 @@ function until(s, id, n = 100) {
   return null;
 }
 
-test('the plan: 25 points, dark scales only, no section names, no offered tempos', () => {
+test('the plan: 27 points, dark scales only, no section names, no offered tempos', () => {
   const p = c.newSong(1).plan;
-  assert.strictEqual(p.length, 25);
+  assert.strictEqual(p.length, 27);
   for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'hats', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
   assert.ok(!p.some((x) => ['order', 'variation', 'sparse', 'busy', 'drop', 'perc', 'locks', 'lfo', 'dynamics', 'octaves', 'swing', 'levels'].includes(x.task)));
   assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow']);
@@ -556,6 +556,61 @@ test('a song survives a save mid-card; older saves are refused', () => {
   c.complete(t, { draft: t.current.draft });
   assert.ok(c.hasLine(t, 'main'));
   assert.throws(() => c.deserialize('{"v":7}'));
+});
+
+test('words to syllables: a dictionary, spelling rules, one vowel a syllable', () => {
+  const syl = (t) => c.voxSyllables(t).map((x) => x.phones.join(' '));
+  assert.deepStrictEqual(syl('acid'), ['AE', 'S IH D']);
+  assert.deepStrictEqual(syl('move your body'), ['M UW V', 'Y AO R', 'B AA', 'D IY']);
+  assert.deepStrictEqual(syl('make'), ['M EY K']);
+  assert.deepStrictEqual(syl('dancing'), ['D AE N', 'S IH NG']);
+  assert.deepStrictEqual(syl('303'), ['TH R IY', 'OW', 'TH R IY']);
+  for (const t of ['The quick brown fox!', 'strange lights flashing', 'xylophone zzz qwrt', "don't stop"]) {
+    for (const x of c.voxSyllables(t)) { assert.ok(x.text.length || x.phones.length); for (const ph of x.phones) assert.ok(c.VOX_PHONES[ph], ph); }
+  }
+  for (const x of c.voxSyllables('everybody in the house tonight')) assert.strictEqual(x.phones.filter((ph) => ['vowel', 'diph'].includes(c.VOX_PHONES[ph].kind)).length, 1);
+  assert.strictEqual(c.cleanWords('  Hello,   WORLD!! <b> '), 'Hello WORLD b');
+  assert.deepStrictEqual(c.voiceSyls(''), []);
+});
+
+test('the voice: typed words, a syllable on each chosen step, in the sections the arranger picks', () => {
+  const s = c.newSong(31);
+  assert.ok(!c.hasVoice(s));
+  assert.ok(until(s, 'words'), 'the words card comes once there are drums');
+  assert.ok(c.hasMaterial(s, 'drums'));
+  assert.strictEqual(s.current.given, '');
+  c.complete(s, { draft: 'this is acid' });
+  assert.strictEqual(s.voice.text, 'this is acid');
+  const card = until(s, 'voice');
+  assert.ok(card);
+  assert.deepStrictEqual(card.given.steps.map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 4, 8, 12], 'with nothing chosen the syllables fall on the beats');
+  const steps = Array(16).fill(false); for (const i of [0, 3, 6, 10, 14]) steps[i] = true;
+  // the loop on the card speaks
+  s.current.draft = { steps, mode: 'voice' };
+  c.complete(s, { draft: { steps, mode: 'acid' } });
+  assert.strictEqual(s.voice.mode, 'acid');
+  while (c.deal(s)) c.complete(s, c.defaultResult(s.current));
+  assert.ok(s.arr.some((sc) => sc.voice), 'some section has the voice');
+  assert.ok(!s.arr.every((sc) => sc.voice) || s.arr.length < 4);
+  const plan = c.planSong(s), vo = plan.events.filter((e) => e.track === 'voice');
+  assert.ok(vo.length > 0);
+  const step = 15 / s.tempo;
+  let t0 = 0;
+  for (const sc of s.arr) {
+    const mine = vo.filter((e) => e.t >= t0 - 1e-6 && e.t < t0 + sc.bars * 16 * step - 1e-6);
+    if (!sc.voice) assert.strictEqual(mine.length, 0);
+    else {
+      assert.strictEqual(mine.length, sc.bars * 5);
+      assert.deepStrictEqual(mine.slice(0, 6).map((e) => e.syl.phones.join(' ')), ['DH IH S', 'IH Z', 'AE', 'S IH D', 'DH IH S', 'IH Z'], 'the words come round again');
+      for (const e of mine) { assert.strictEqual(e.mode, 'acid'); assert.ok(e.dur > 0 && e.dur <= 4 * step); assert.ok(Number.isFinite(e.midi)); }
+    }
+    t0 += sc.bars * 16 * step;
+  }
+  // no words: no voice anywhere
+  const q = playThrough(32, (song, card) => { if (card.task === 'words') card.idea = ''; });
+  if (!c.hasVoice(q)) { assert.ok(!q.arr.some((sc) => sc.voice)); assert.ok(!c.planSong(q).events.some((e) => e.track === 'voice')); }
+  const r = playThrough(33);
+  assert.ok(c.hasVoice(r) && JSON.parse(c.serialize(r)).voice.text === r.voice.text);
 });
 
 test('core never calls Math.random', () => {

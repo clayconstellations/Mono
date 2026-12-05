@@ -231,6 +231,9 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 0 2px 0 var(--shadow); color: var(--muted); }
 .cap.gate.lit { color: var(--on-ink); }
 .gate.none { height: 34px; }
+.gates.say .cap.gate { height: 96px; overflow: hidden; }
+.gates.say .cap.gate.beat:not(.lit) { border-color: var(--muted); }
+.gates.say .cap.gate span { writing-mode: vertical-rl; font: 700 11px/1 var(--font-ui); letter-spacing: .04em; white-space: nowrap; }
 .knobgrid.drumknobs { --kd: clamp(56px, 17vw, 76px); max-width: 400px; }
 .knobgrid.acid { --kd: clamp(64px, 19vw, 84px); max-width: 360px; gap: 16px 4px; }
 .mono.big { font: 600 26px/1 var(--font-mono); }

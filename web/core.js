@@ -9,6 +9,8 @@
      song.beats   {a, b}: two drum loops, 6 lanes of 16 or 32 steps
      song.fills   [{of, lanes}]: one bar that can end a phrase
      song.lines   {main, b, c}: basslines, 16 cells each
+     song.voice   {text, steps, mode}: typed words, spoken by a formant
+                  synth, a syllable on each chosen step
      song.kit / kitAlt, song.acid / acidAlt: two sets of drum sounds, two
                   bass sounds; song.fx, song.sweep, song.hats, song.levels, song.glue
      song.arr     the arrangement, written by arrange(): sections that pair
@@ -69,8 +71,8 @@ function degreeMidi(key, scale, deg, base = 60) {
   return base + key + 12 * Math.floor(deg / 7) + sc[mod(deg, 7)];
 }
 
-const TRACKS = ['drums', 'bass'];
-const TRACK_NAMES = { drums: 'Drums', bass: 'Bass' };
+const TRACKS = ['drums', 'bass', 'voice'];
+const TRACK_NAMES = { drums: 'Drums', bass: 'Bass', voice: 'Voice' };
 const BASS_BASE = 24;
 const BASS_DEGREES = 18; // the step sequencer's range: two and a half octaves of the scale
 const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow'];
@@ -154,12 +156,13 @@ function hatFeel(hats, j, use) {
 function newSong(seed) {
   seed = (seed >>> 0) || 1;
   return {
-    v: 8, seed, rng: seed | 0, plan: buildPlan(),
+    v: 9, seed, rng: seed | 0, plan: buildPlan(),
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
     acid: defaultAcid(), acidAlt: null,
     fx: { drive: { a: 0.5, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
-    levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 } }, glue: 0.25, smile: 0,
+    levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 }, voice: { level: 0.7, pan: 0 } },
+    voice: defaultWords(), glue: 0.25, smile: 0,
     beats: { a: null, b: null }, fills: [], hats: defaultHats(),
     lines: { main: null, b: null, c: null }, sweep: null, arr: null,
     last: { beat: 'a', line: 'main' }, seqAt: null,
@@ -168,7 +171,30 @@ function newSong(seed) {
     done: false, ended: false, created: 0,
   };
 }
-const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasBeat(song, b)) : LINES.some((l) => hasLine(song, l)));
+const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasBeat(song, b)) : track === 'voice' ? hasVoice(song) : LINES.some((l) => hasLine(song, l)));
+
+/* ---------- the voice: typed words, a syllable on each chosen step ---------- */
+/* song.voice {text, steps, mode}. `steps` are sixteen on/off steps: each one
+   that is on starts the next syllable of the text, and the text comes round
+   again when it runs out. `mode` is the source the mouth shapes: 'voice' (a
+   plain buzz on the key's root) or 'acid' (the 303's oscillator, on the
+   bassline's notes). With no step chosen yet the syllables fall on the beats. */
+const VOICE_MODES = ['voice', 'acid'];
+const defaultWords = () => ({ text: '', steps: Array(16).fill(false), mode: 'voice' });
+const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+const SYL_CACHE = new Map();
+function voiceSyls(text) {
+  text = cleanWords(text);
+  if (!SYL_CACHE.has(text)) {
+    if (SYL_CACHE.size > 300) SYL_CACHE.clear();
+    let syl = [];
+    try { syl = voxSyllables(text).filter((x) => x.phones.length && x.phones.every((ph) => VOX_PHONES[ph])); } catch (e) { syl = []; }
+    SYL_CACHE.set(text, syl);
+  }
+  return SYL_CACHE.get(text);
+}
+const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => i % 4 === 0));
+const hasVoice = (song) => !!song.voice && voiceSyls(song.voice.text).length > 0;
 
 /* ==========================================================================
    Generators: everything Reroll can give comes from here. Acid by default.
@@ -248,6 +274,10 @@ function genFeel(rng, cells) {
     return o;
   });
 }
+const VOICE_PHRASES = ['acid', 'move your body', 'feel the bass', 'work it', 'machine music', 'jack the house', 'in the night', 'deeper', 'everybody', 'this is acid', 'lose control', 'the future', 'higher', 'can you feel it'];
+const genWords = (rng) => pick(rng, VOICE_PHRASES);
+const VOICE_RHYTHMS = [[0, 3, 6, 10], [0, 2, 4, 6], [2, 6, 10, 14], [0, 4, 8, 12], [0, 3, 6, 8, 11, 14], [4, 6, 12, 14], [0, 6, 8, 14], [0, 2, 3, 6, 10, 11], [0, 3, 8, 11], [2, 4, 5, 10, 12, 13]];
+function genVoiceSteps(rng) { const on = pick(rng, VOICE_RHYTHMS); return Array.from({ length: 16 }, (x, i) => on.includes(i)); }
 function genKey(rng) { return { key: rint(rng, 0, 11), scale: pick(rng, DARK_SCALES) }; }
 function genKeys(rng, n = 4) {
   const out = [];
@@ -279,6 +309,7 @@ function buildPlan() {
   add('line', { line: 'main' }); add('line2', { line: 'b' }); add('line3', { line: 'c' });
   for (const l of LINES) add('feel', { line: l });
   add('transpose'); add('sweep');
+  add('words'); add('voice');
   add('master'); add('name');
   return pts;
 }
@@ -439,6 +470,18 @@ task({
   commit(song, card, res) { const d = res.draft || card.given; song.sweep = { from: clamp(d.from, 0, 1), to: clamp(d.to, 0, 1) }; },
 });
 
+/* ---------- the voice ---------- */
+task({
+  id: 'words', name: 'Words', cat: 'song', track: 'voice', ready: (song) => hasMaterial(song, 'drums'),
+  gen(song, card, rng) { card.given = song.voice.text; card.idea = genWords(rng); },
+  commit(song, card, res) { song.voice.text = cleanWords(res.draft ?? card.given); },
+});
+task({
+  id: 'voice', name: 'Voice', cat: 'rhythm', track: 'voice', ready: (song) => hasVoice(song),
+  gen(song, card, rng) { card.given = { steps: voiceSteps(song.voice).slice(), mode: song.voice.mode }; card.idea = { steps: genVoiceSteps(rng), mode: pick(rng, VOICE_MODES) }; },
+  commit(song, card, res) { const d = res.draft || card.given; song.voice.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); song.voice.mode = VOICE_MODES.includes(d.mode) ? d.mode : 'voice'; },
+});
+
 /* ---------- after the cards: one screen per loop ---------- */
 /* a bar of drums with the drums' own sound; a bassline with its accents,
    slides, sound and effects. Not in the plan: opened from the map. */
@@ -476,7 +519,7 @@ const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p })
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
-const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, hats: 1.5, transpose: 1.5 };
+const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, hats: 1.5, transpose: 1.5, voice: 2.5 };
 const LATE = { master: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
@@ -575,7 +618,7 @@ function openTask(song, id, target = {}) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 8) throw new Error('not a Mono song');
+  if (!s || s.v !== 9) throw new Error('not a Mono song');
   return s;
 }
 
@@ -595,6 +638,7 @@ function deserialize(text) {
      hats         {vel, len}: which of the hats' drawn movement the section
                   uses (absent: both)
      flat         the bassline plays without its accents
+     voice        the typed words are spoken in this section
      swap         {from, to}: another drum (clap, rim or cowbell) takes the
                   snare's rhythm and the snare sits out
      borrow       [lanes]: drums that play the other beat's rhythm here
@@ -748,6 +792,12 @@ function arrange(song, seed) {
   }
   // now and then a line plays without its accents
   for (const sc of S) if (sc.line && song.lines[sc.line].some(isAccent) && chance(rng, sc.quiet ? 0.3 : 0.1)) sc.flat = true;
+  // the voice comes and goes: mostly in the lift, the break and the peak
+  if (hasVoice(song)) {
+    const want = { intro: 0.15, groove: 0.35, lift: 0.5, break: 0.6, peak: 0.6, outro: 0.2 };
+    for (const sc of S) if (chance(rng, want[sc.role])) sc.voice = true;
+    if (!S.some((sc) => sc.voice)) S[4].voice = true;
+  }
   // ---- variations on the loops themselves, section by section
   const twoBeats = hasBeat(song, 'a') && hasBeat(song, 'b');
   S.forEach((sc, k) => {
@@ -816,6 +866,7 @@ function sceneFor(song, card, listen) {
   if (!card || listen) return sc;
   if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
+  if (id === 'words' || id === 'voice') sc.voice = true;
   // a card for one bar of a beat loops that bar alone
   if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
   if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
@@ -897,6 +948,17 @@ function planSong(song, opts = {}) {
       }
       if (open) open.dur = t0 + n * dur - open.t;
     }
+    // the voice: each chosen step starts the next syllable, on the key's root or the bassline's note
+    if (sc.voice && hasVoice(song)) {
+      const syls = voiceSyls(song.voice.text), steps = voiceSteps(song.voice), acid = song.voice.mode === 'acid', line = acid ? sectionCells(song, sc) : null;
+      const ons = []; for (let i = 0; i < n; i++) if (steps[i % 16]) ons.push(i);
+      ons.forEach((i, q) => {
+        let deg = acid ? 7 : 14;
+        if (line) for (let j = i % 16; j >= 0; j--) if (isHit(line[j])) { deg = line[j].n.s; break; }
+        const len = Math.min((q + 1 < ons.length ? ons[q + 1] : n) - i, 4);
+        events.push({ t: at(i), track: 'voice', v: 0.8, midi: degreeMidi(song.key, song.scale, deg, BASS_BASE), dur: len * dur * 0.94, tempo: song.tempo, mode: acid ? 'acid' : 'voice', wave: acid ? song.acid.wave : 0, syl: syls[q % syls.length] });
+      });
+    }
     marks.push({ t: t0, bars: sc.bars });
     t0 += n * dur;
   }
@@ -954,8 +1016,8 @@ class Engine {
       this.glue = { comp, makeup, lo, mid, hi };
     }
     const chan = () => { const input = ctx.createGain(), pan = ctx.createStereoPanner(), out = ctx.createGain(); pan.connect(out); out.connect(this.master); return { input, pan, out }; };
-    const d = chan(), b = chan();
-    d.input.connect(d.pan);
+    const d = chan(), b = chan(), vo = chan();
+    d.input.connect(d.pan); vo.input.connect(vo.pan);
     // bass: drive (dry and driven, mixed), then an echo whose repeats pass a tone filter
     const dry = ctx.createGain(), shaper = ctx.createWaveShaper(), wet = ctx.createGain(), sum = ctx.createGain();
     shaper.oversample = '2x';
@@ -963,7 +1025,7 @@ class Engine {
     const send = ctx.createGain(), delay = ctx.createDelay(2), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), fb = ctx.createGain();
     hp.type = 'highpass'; lp.type = 'lowpass'; lp.Q.value = 0.5; hp.Q.value = 0.5;
     sum.connect(send); send.connect(delay); delay.connect(hp); hp.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(b.pan);
-    this.chans = { drums: d, bass: b };
+    this.chans = { drums: d, bass: b, voice: vo };
     this.fx = { dry, shaper, wet, send, delay, hp, lp, fb };
     this.update(song);
   }
@@ -981,7 +1043,8 @@ class Engine {
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;
-    if (ev.track === 'drums') playDrum(this.ctx, dest, this.noise, ev.lane, ev.P, ev.v, t, ev.choke, ev.len);
+    if (ev.track === 'voice') playVoice(this.ctx, dest, this.noise, ev, t);
+    else if (ev.track === 'drums') playDrum(this.ctx, dest, this.noise, ev.lane, ev.P, ev.v, t, ev.choke, ev.len);
     else {
       // how much of the echo this note feeds: the arranger's amount of the player's most
       if (ev.echo != null) { this.echo = ev.echo; this.fx.send.gain.setTargetAtTime(ev.echo * this.echoMost, t, 0.01); }
@@ -1028,9 +1091,58 @@ function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
   for (const o of oscs) { o.start(t); o.stop(end + 0.08); }
   release(oscs[0], amp);
 }
+/* the voice: a formant synth. A source (a buzz, or the 303's oscillator)
+   goes through three band-passes that move from phoneme to phoneme; noise
+   through one more makes the s, t, k and the like. The syllable's vowel
+   lands on the step: consonants before it are sounded early, and the vowel
+   is as long as the step leaves room for. */
+let nzPhase = 1;
+const VOX_AMP = { vowel: 1, diph: 1, liquid: 0.75, glide: 0.75, nasal: 0.5, fric: 0.3, stop: 0.1, affric: 0.1, h: 0 };
+function playVoice(ctx, out, noise, ev, t) {
+  const ph = ev.syl.phones.map((x) => VOX_PHONES[x]), vi = ev.syl.vowel, step = stepDur(ev.tempo || 120);
+  const squeeze = clamp(step / 0.125, 0.5, 1), isV = (x) => x.kind === 'vowel' || x.kind === 'diph';
+  const cd = (x) => x.ms / 1000 * squeeze * (isV(x) ? 1 : 0.75);
+  let pre = 0, coda = 0;
+  ph.forEach((x, i) => { if (vi >= 0 && i < vi) pre += cd(x); else if (vi >= 0 && i > vi) coda += cd(x); });
+  coda = Math.min(coda, ev.dur * 0.6);
+  const t0 = Math.max(ctx.currentTime + 0.003, t - pre), f0 = midiHz(ev.midi);
+  const bus = ctx.createGain(), vg = ctx.createGain(), tilt = ctx.createBiquadFilter(), body = ctx.createGain(), ng = ctx.createGain(), nf = ctx.createBiquadFilter(), ns = ctx.createBufferSource();
+  bus.gain.value = 1.1 * ev.v; bus.connect(out); vg.gain.value = 0; vg.connect(bus); ng.gain.value = 0; ng.connect(bus);
+  tilt.type = 'lowpass'; tilt.frequency.value = ev.mode === 'acid' ? 7000 : 3200; tilt.Q.value = 0.5;
+  const w = clamp(ev.wave || 0, 0, 1), oscs = [];
+  for (const [type, g] of ev.mode === 'acid' ? [['sawtooth', 1 - w], ['square', w * 0.7]] : [['sawtooth', 1]]) {
+    if (g < 0.01) continue;
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = f0; og.gain.value = g * 0.5; o.connect(og); og.connect(tilt); oscs.push(o);
+  }
+  const F = [[5, 1], [9, 0.7], [10, 0.35]].map(([q, g]) => { const f = ctx.createBiquadFilter(), fg = ctx.createGain(); f.type = 'bandpass'; f.Q.value = q; fg.gain.value = g * 2.2; tilt.connect(f); f.connect(fg); fg.connect(vg); return f; });
+  body.gain.value = 0.12; tilt.connect(body); body.connect(vg); // a little of the source itself, for weight
+  ns.buffer = noise; ns.loop = true; nf.type = 'bandpass'; ns.connect(nf); nf.connect(ng);
+  let at = t0, first = true;
+  ph.forEach((x, i) => {
+    let d = cd(x);
+    if (i === vi) d = Math.max(0.04, t + ev.dur - coda - at);
+    else if (vi >= 0 && i > vi) d = Math.min(d, Math.max(0.01, (t + ev.dur - at) / (ph.length - i)));
+    F.forEach((f, k) => { if (first) f.frequency.setValueAtTime(x.f[k], at); else f.frequency.setTargetAtTime(x.f[k], at, 0.014); if (x.f2) f.frequency.setTargetAtTime(x.f2[k], at + d * 0.35, Math.max(0.01, d * 0.22)); });
+    vg.gain.setTargetAtTime(x.voiced ? VOX_AMP[x.kind] : 0, at, 0.008);
+    const nz = x.noise || (x.kind === 'h' ? { hz: 1300, q: 0.6, gain: 0.25 } : null);
+    if (nz) {
+      nf.frequency.setValueAtTime(nz.hz, at); nf.Q.setValueAtTime(nz.q || 1, at);
+      const lvl = nz.gain * 0.5;
+      if (x.kind === 'stop' || x.kind === 'affric') { const b = at + d * (x.kind === 'stop' ? 0.6 : 0.3); ng.gain.setValueAtTime(lvl * 1.4, b); ng.gain.setTargetAtTime(x.kind === 'stop' ? 0 : lvl, b + 0.004, 0.012); }
+      else ng.gain.setTargetAtTime(lvl, at, 0.008);
+      ng.gain.setTargetAtTime(0, at + d, 0.006);
+    }
+    at += d; first = false;
+  });
+  vg.gain.setTargetAtTime(0, at, 0.012);
+  const end = at + 0.09;
+  for (const o of oscs) { o.start(t0); o.stop(end); }
+  nzPhase = (nzPhase * 16807) % 2147483647;
+  ns.start(t0, nzPhase / 2147483647 * 0.5); ns.stop(end);
+  release(ns, bus);
+}
 /* seven drum voices: kick, snare, clap, rim shot, closed and open hat,
    cowbell. `choke`: seconds until the next closed hat cuts an open one; `len` scales a hat's length. */
-let nzPhase = 1;
 function playDrum(ctx, out, noise, lane, P, vel, t, choke, len) {
   const g = ctx.createGain(); g.connect(out);
   const dec = 0.04 + P.decay * (lane === 0 ? 0.9 : lane === OPEN ? 0.8 : 0.4), tone = P.tone, tune = Math.pow(2, (P.tune - 0.5) * 1.5);
@@ -1132,8 +1244,126 @@ function zipStore(files) {
   return out;
 }
 
+/* ==========================================================================
+   Text to phonemes and syllables: a small dictionary and letter-to-sound
+   rules. English only, and approximate: it is a machine reading.
+   ========================================================================== */
+/* the sounds of speech: for each, its kind, whether the voice sounds, the
+   three formants its mouth shape makes (and where a diphthong ends up), how
+   long it lasts, and the noise of a consonant */
+const VOX_PHONES = (() => {
+  const P = {};
+  const add = (id, kind, voiced, f, ms, extra) => { P[id] = Object.assign({ kind, voiced, f, ms }, extra || {}); };
+  const V = { AA: [730, 1090, 2440], AE: [660, 1720, 2410], AH: [640, 1190, 2390], AO: [570, 840, 2410], EH: [530, 1840, 2480], ER: [490, 1350, 1690], IH: [390, 1990, 2550], IY: [270, 2290, 3010], UH: [440, 1020, 2240], UW: [300, 870, 2240], AX: [500, 1500, 2500] };
+  for (const k in V) add(k, 'vowel', true, V[k], k === 'AX' || k === 'IH' || k === 'UH' ? 90 : 120);
+  for (const [k, a, b] of [['AY', 'AA', 'IH'], ['AW', 'AA', 'UH'], ['EY', 'EH', 'IY'], ['OW', 'AO', 'UW'], ['OY', 'AO', 'IY']]) add(k, 'diph', true, V[a], 160, { f2: V[b] });
+  add('L', 'liquid', true, [360, 1300, 2700], 60); add('R', 'liquid', true, [310, 1060, 1380], 60);
+  add('W', 'glide', true, [290, 610, 2150], 55); add('Y', 'glide', true, [260, 2070, 3020], 55);
+  add('M', 'nasal', true, [280, 900, 2200], 65); add('N', 'nasal', true, [280, 1700, 2600], 60); add('NG', 'nasal', true, [280, 2300, 2750], 70);
+  const fr = (u, v, f, hz, q, gain) => { add(u, 'fric', false, f, 85, { noise: { hz, q, gain } }); add(v, 'fric', true, f, 65, { noise: { hz, q, gain: gain * 0.5 } }); };
+  fr('S', 'Z', [320, 1700, 2600], 5800, 2.5, 0.9); fr('SH', 'ZH', [300, 1900, 2500], 2900, 2, 0.9); fr('F', 'V', [300, 1100, 2300], 4500, 0.4, 0.3); fr('TH', 'DH', [300, 1500, 2500], 5200, 0.5, 0.25);
+  add('HH', 'h', false, [500, 1500, 2500], 55);
+  const st = (u, v, f, hz, q) => { add(u, 'stop', false, f, 60, { noise: { hz, q, gain: 0.8 } }); add(v, 'stop', true, f, 50, { noise: { hz, q, gain: 0.35 } }); };
+  st('P', 'B', [300, 800, 2200], 900, 0.7); st('T', 'D', [300, 1700, 2700], 4200, 1.2); st('K', 'G', [300, 2000, 2400], 1900, 2);
+  add('CH', 'affric', false, [300, 1900, 2500], 85, { noise: { hz: 3000, q: 2, gain: 0.9 } }); add('JH', 'affric', true, [300, 1900, 2500], 70, { noise: { hz: 3000, q: 2, gain: 0.45 } });
+  return P;
+})();
+const voxIsVowel = (ph) => !!VOX_PHONES[ph] && (VOX_PHONES[ph].kind === 'vowel' || VOX_PHONES[ph].kind === 'diph');
 
+/* words the rules get wrong */
+const VOX_WORDS = (() => {
+  const src = 'a:AX|the:DH AX|i:AY|you:Y UW|your:Y AO R|to:T UW|do:D UW|of:AH V|is:IH Z|was:W AH Z|are:AA R|we:W IY|me:M IY|he:HH IY|she:SH IY|be:B IY|my:M AY|by:B AY|no:N OW|go:G OW|so:S OW|one:W AH N|two:T UW|three:TH R IY|four:F AO R|five:F AY V|six:S IH K S|seven:S EH V AX N|eight:EY T|nine:N AY N|ten:T EH N|zero:Z IY R OW|' +
+    'acid:AE S IH D|body:B AA D IY|music:M Y UW Z IH K|house:HH AW S|move:M UW V|love:L AH V|come:K AH M|some:S AH M|what:W AH T|who:HH UW|where:W EH R|there:DH EH R|their:DH EH R|they:DH EY|have:HH AE V|give:G IH V|get:G EH T|live:L IH V|said:S EH D|says:S EH Z|does:D AH Z|done:D AH N|gone:G AO N|been:B IH N|people:P IY P AX L|everybody:EH V R IY B AA D IY|every:EH V R IY|control:K AX N T R OW L|future:F Y UW CH ER|machine:M AX SH IY N|' +
+    'into:IH N T UW|only:OW N L IY|over:OW V ER|other:AH DH ER|another:AX N AH DH ER|mother:M AH DH ER|brother:B R AH DH ER|world:W ER L D|work:W ER K|word:W ER D|want:W AA N T|water:W AO T ER|listen:L IH S AX N|again:AX G EH N|against:AX G EH N S T|any:EH N IY|many:M EH N IY|friend:F R EH N D|heart:HH AA R T|eye:AY|eyes:AY Z|blood:B L AH D|door:D AO R|floor:F L AO R|sure:SH UH R|sugar:SH UH G ER|woman:W UH M AX N|women:W IH M IH N|could:K UH D|would:W UH D|should:SH UH D|put:P UH T|push:P UH SH|pull:P UH L|full:F UH L|good:G UH D|look:L UH K|book:B UH K|' +
+    'through:TH R UW|though:DH OW|thought:TH AO T|enough:IH N AH F|rough:R AH F|laugh:L AE F|dance:D AE N S|tonight:T AX N AY T|together:T AX G EH DH ER|forever:F ER EH V ER|never:N EH V ER|ever:EH V ER|even:IY V AX N|open:OW P AX N|system:S IH S T AX M|rhythm:R IH DH AX M|techno:T EH K N OW|radio:R EY D IY OW|video:V IH D IY OW|energy:EH N ER JH IY|electric:IH L EH K T R IH K|robot:R OW B AA T|human:HH Y UW M AX N|computer:K AX M P Y UW T ER|ecstasy:EH K S T AX S IY|dj:D IY JH EY|ok:OW K EY|tb:T IY B IY|bpm:B IY P IY EH M|' +
+    'this:DH IH S|that:DH AE T|them:DH EH M|then:DH EH N|than:DH AE N|these:DH IY Z|those:DH OW Z|with:W IH DH|us:AH S|bass:B EY S|feel:F IY L|real:R IY L|lose:L UW Z|whose:HH UW Z|mind:M AY N D|find:F AY N D|kind:K AY N D|wild:W AY L D|child:CH AY L D|light:L AY T|night:N AY T|right:R AY T|high:HH AY|higher:HH AY ER|fire:F AY ER|desire:D IH Z AY ER|power:P AW ER|hour:AW ER|our:AW ER|yeah:Y AE|oh:OW|hey:HH EY|baby:B EY B IY|crazy:K R EY Z IY|lady:L EY D IY|party:P AA R T IY|city:S IH T IY|money:M AH N IY|control:K AX N T R OW L|jack:JH AE K|deep:D IY P|deeper:D IY P ER|time:T AY M|head:HH EH D|ready:R EH D IY|dead:D EH D|table:T EY B AX L|volume:V AA L Y UW M|noise:N OY Z|chicago:SH IH K AA G OW|detroit:D IH T R OY T|sound:S AW N D|down:D AW N|now:N AW|how:HH AW|know:N OW|show:SH OW|slow:S L OW|low:L OW|flow:F L OW|';
+  const W = {};
+  for (const e of src.split('|')) { if (!e) continue; const [w, p] = e.split(':'); W[w] = p.split(' '); }
+  return W;
+})();
+const VOX_DIGITS = ['oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
+/* letters to sounds: the longest spelling that matches wins */
+const VOX_RULES = [
+  ['tion', 'SH AX N'], ['ange', 'EY N JH'], ['sion', 'ZH AX N'], ['ture', 'CH ER'], ['ight', 'AY T'], ['ough', 'OW'], ['augh', 'AO'], ['eigh', 'EY'], ['tch', 'CH'], ['dge', 'JH'], ['igh', 'AY'], ['air', 'EH R'], ['ear', 'IY R'], ['eer', 'IY R'], ['oor', 'AO R'], ['our', 'AW ER'], ['ore', 'AO R'], ['are', 'EH R'], ['ire', 'AY ER'], ['all', 'AO L'], ['alk', 'AO K'], ['old', 'OW L D'], ['ind', 'AY N D'],
+  ['ch', 'CH'], ['sh', 'SH'], ['th', 'TH'], ['ph', 'F'], ['wh', 'W'], ['ck', 'K'], ['ng', 'NG'], ['nk', 'NG K'], ['qu', 'K W'], ['kn', 'N'], ['wr', 'R'], ['gh', ''], ['mb', 'M'],
+  ['ee', 'IY'], ['ea', 'IY'], ['oo', 'UW'], ['ou', 'AW'], ['ow', 'OW'], ['ai', 'EY'], ['ay', 'EY'], ['oi', 'OY'], ['oy', 'OY'], ['au', 'AO'], ['aw', 'AO'], ['oa', 'OW'], ['ie', 'IY'], ['ei', 'EY'], ['ey', 'IY'], ['ue', 'UW'], ['ew', 'UW'], ['ui', 'UW'],
+  ['ar', 'AA R'], ['or', 'AO R'], ['er', 'ER'], ['ir', 'ER'], ['ur', 'ER'],
+  ['a', 'AE'], ['e', 'EH'], ['i', 'IH'], ['o', 'AA'], ['u', 'AH'], ['b', 'B'], ['d', 'D'], ['f', 'F'], ['h', 'HH'], ['j', 'JH'], ['k', 'K'], ['l', 'L'], ['m', 'M'], ['n', 'N'], ['p', 'P'], ['g', 'G'], ['q', 'K'], ['r', 'R'], ['s', 'S'], ['t', 'T'], ['v', 'V'], ['w', 'W'], ['x', 'K S'], ['z', 'Z'],
+];
+const VOX_LONG = { a: 'EY', e: 'IY', i: 'AY', o: 'OW', u: 'UW' };
+const voxV = (c) => 'aeiou'.includes(c), voxC = (c) => !!c && /[a-z]/.test(c) && !'aeiou'.includes(c);
+function voxSpell(w) {
+  const out = [], n = w.length, vowels = (w.match(/[aeiouy]/g) || []).length;
+  let i = 0;
+  while (i < n) {
+    const c = w[i], nx = w[i + 1], last = i === n - 1;
+    // a silent e at the end makes the vowel before one consonant long
+    if (voxV(c) && voxC(nx) && nx !== 'x' && nx !== 'r' && w[i + 2] === 'e' && i + 3 === n && (i === 0 || !voxV(w[i - 1]))) { out.push(VOX_LONG[c]); i++; continue; }
+    if (c === 'e' && last && vowels > 1) { i++; continue; }
+    if (c === 'y') { out.push(i === 0 && n > 1 ? 'Y' : last ? (vowels === 1 ? 'AY' : 'IY') : 'IH'); i++; continue; }
+    if (c === 'c' && nx !== 'h' && nx !== 'k') { out.push('eiy'.includes(nx || ' ') ? 'S' : 'K'); i += nx === 'c' && !'eiy'.includes(w[i + 2] || ' ') ? 2 : 1; continue; }
+    if (c === 'g' && nx !== 'h' && 'ey'.includes(nx || ' ') && i > 0 && w[i - 1] !== 'g') { out.push('JH'); i++; continue; }
+    if (last && voxV(c) && vowels > 1 && c !== 'e') { out.push({ a: 'AX', i: 'IY', o: 'OW', u: 'UW' }[c]); i++; continue; }
+    if (last && voxV(c) && vowels === 1) { out.push(VOX_LONG[c]); i++; continue; }
+    if (c === 'l' && nx === 'e' && i + 2 === n && i > 0 && voxC(w[i - 1])) { out.push('AX', 'L'); i += 2; continue; }
+    if (voxC(c) && nx === c && c !== 'c') { i++; continue; } // a doubled consonant is said once
+    let hit = false;
+    for (const [g, p] of VOX_RULES) if (w.startsWith(g, i)) { if (p) out.push(...p.split(' ')); i += g.length; hit = true; break; }
+    if (!hit) i++;
+  }
+  return out;
+}
+function voxWord(w) {
+  if (VOX_WORDS[w]) return VOX_WORDS[w].slice();
+  if (/^[0-9]+$/.test(w)) return [].concat(...w.split('').map((d) => VOX_WORDS[VOX_DIGITS[+d]]));
+  w = w.replace(/[^a-z]/g, '');
+  if (!w) return [];
+  if (VOX_WORDS[w]) return VOX_WORDS[w].slice();
+  const voiced = (p) => { const x = VOX_PHONES[p[p.length - 1]]; return !x || x.voiced; };
+  const stem = (b) => (b.endsWith('c') || b.endsWith('ng') && false ? [b + 'e'] : b.length > 2 && b[b.length - 1] === b[b.length - 2] && voxC(b[b.length - 1]) ? [b.slice(0, -1), b] : voxC(b[b.length - 1]) && voxV(b[b.length - 2] || ' ') && !voxV(b[b.length - 3] || ' ') ? [b + 'e', b] : [b]);
+  const base = (b) => { for (const x of stem(b)) if (VOX_WORDS[x]) return VOX_WORDS[x].slice(); return voxSpell(stem(b)[0]); };
+  if (w.length > 4 && w.endsWith('ing')) return base(w.slice(0, -3)).concat(['IH', 'NG']);
+  if (w.length > 3 && w.endsWith('ed') && !w.endsWith('eed')) { const p = VOX_WORDS[w.slice(0, -1)] ? VOX_WORDS[w.slice(0, -1)].slice() : base(w.slice(0, -2)), l = p[p.length - 1]; return p.concat(l === 'T' || l === 'D' ? ['IH', 'D'] : [voiced(p) ? 'D' : 'T']); }
+  if (w.length > 3 && /[cg]es$/.test(w)) return voxWord(w.slice(0, -1)).concat(['IH', 'Z']);
+  if (w.length > 3 && /(s|z|sh|ch|x)es$/.test(w)) return voxWord(w.slice(0, -2)).concat(['IH', 'Z']);
+  if (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is')) { const p = voxWord(w.slice(0, -1)); return p.concat([voiced(p) ? 'Z' : 'S']); }
+  return voxSpell(w);
+}
+function voxPhonemes(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/[0-9]/g, (d) => ' ' + d + ' ').split(/\s+/).filter(Boolean).map((word) => ({ word, phones: voxWord(word.replace(/'/g, '')) })).filter((x) => x.phones.length);
+}
+/* syllables: each vowel takes the consonant before it, or two that run together */
+const VOX_ONSET2 = (a, b) => { const A = VOX_PHONES[a], B = VOX_PHONES[b]; return (a === 'S' && (B.kind === 'stop' || B.kind === 'nasal' || B.kind === 'liquid' || b === 'W')) || ((A.kind === 'stop' || a === 'F' || a === 'TH' || a === 'SH') && (B.kind === 'liquid' || B.kind === 'glide')) || b === 'Y'; };
+function voxSplit(phones) {
+  const nuc = []; phones.forEach((p, i) => { if (voxIsVowel(p)) nuc.push(i); });
+  if (nuc.length < 2) return [phones.slice()];
+  const cuts = [0];
+  for (let k = 1; k < nuc.length; k++) {
+    const a = nuc[k - 1], b = nuc[k], between = b - a - 1;
+    cuts.push(between === 0 ? b : between >= 2 && VOX_ONSET2(phones[b - 2], phones[b - 1]) ? b - 2 : b - 1);
+  }
+  return cuts.map((c, k) => phones.slice(c, k + 1 < cuts.length ? cuts[k + 1] : phones.length));
+}
+/* the word's letters, cut into as many pieces, to show on the steps */
+function voxLetters(word, n) {
+  if (n < 2) return [word];
+  const groups = []; const re = /[aeiouy]+/g; let m;
+  while ((m = re.exec(word))) groups.push(m.index);
+  if (groups.length > n && /[^aeiou]e$/.test(word)) groups.pop();
+  if (groups.length !== n) { const out = [], step = word.length / n; for (let k = 0; k < n; k++) out.push(word.slice(Math.round(k * step), Math.round((k + 1) * step))); return out; }
+  const cuts = [0];
+  for (let k = 1; k < n; k++) { const prevEnd = groups[k - 1] + word.slice(groups[k - 1]).match(/^[aeiouy]+/)[0].length; cuts.push(Math.max(prevEnd, groups[k] - 1)); }
+  return cuts.map((c, k) => word.slice(c, k + 1 < n ? cuts[k + 1] : word.length));
+}
+function voxSyllables(text) {
+  const out = [];
+  for (const { word, phones } of voxPhonemes(text)) {
+    const parts = voxSplit(phones), letters = voxLetters(word, parts.length);
+    parts.forEach((p, k) => out.push({ text: letters[k] || word, phones: p, vowel: p.findIndex(voxIsVowel), wordStart: k === 0 }));
+  }
+  return out;
+}
 
 // --- Node export (stripped by build.py) ---
 if (typeof module !== "undefined") module.exports = {
@@ -1141,7 +1371,7 @@ if (typeof module !== "undefined") module.exports = {
   NOTE_NAMES, SCALES, DARK_SCALES, SCALE_NAMES, degreeMidi,
   TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
-  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_MIN, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
+  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_MIN, VOICE_MODES, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genHats, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,

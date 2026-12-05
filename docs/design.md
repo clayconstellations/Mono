@@ -1,5 +1,7 @@
 # Mono — Handoff Brief
 
+> **Revision 8.** A voice: two more cards (27), one to type a few words and one to choose the steps they are spoken on. A rule-based formant synth says them, as a plain voice or through the 303's oscillator on the bassline's notes, and the arranger chooses the sections. A vocoder and effects on the plain voice are to come.
+>
 > **Revision 7.** A cowbell in the kit; only a closed hat cuts an open one. A master card near the end (glue and a one-knob smile curve). A look sheet in the header: light or dark and five colour schemes. The arranger also varies the loops themselves per section: another drum takes the snare's rhythm, drums borrow the other beat's rhythm, a line becomes a two-bar loop with notes left out of its first bar, two lines are spliced, a line climbs through a build-up, and the bar before a change can lose notes. Drums only wait out a first half in sections that are not full.
 >
 > **Revision 6.** One flow, no run mode; the theme follows the device. Tempo and swing share one card and can always be dragged in the header; the two levels are sliders in the track boxes (no levels card). Only dark scales are offered. The hats' level and length are drawn per step, and the arranger chooses which sections use which. Every section end has a fill, a drop-out or both; drums can wait out the first half of a section; a line can play without its accents.

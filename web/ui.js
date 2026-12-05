@@ -424,6 +424,34 @@
       root.appendChild(g);
     },
   };
+  /* the words: one field. The loop speaks them as they are typed. */
+  TOOLS.words = {
+    build(card, root) {
+      const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Words'); i.autocapitalize = 'off'; i.autocomplete = 'off'; i.spellcheck = false;
+      i.addEventListener('input', () => { card.draft = i.value; changed(false); });
+      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
+      i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300));
+      root.appendChild(i);
+    },
+  };
+  /* the voice: sixteen steps, each one that is on says the next syllable;
+     and what the mouth shapes, a plain voice or the 303 */
+  const VOICE_ICON = {
+    voice: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9c3-4 13-4 16 0-2 7-14 7-16 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 9h16" stroke="currentColor" stroke-width="2"/></svg>',
+    acid: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2 17L9 7v10l7-10v10l6-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  };
+  const VOICE_LABEL = { voice: 'A plain voice', acid: 'The 303 speaks' };
+  TOOLS.voice = {
+    build(card, root) {
+      const d = card.draft, wrap = h('div', 'seq'), row = h('div', 'gates say'), syls = voiceSyls(song.voice.text), keys = [];
+      const paint = () => { let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); b.firstChild.textContent = d.steps[i] && syls.length ? syls[q++ % syls.length].text : ''; }); };
+      for (let i = 0; i < 16; i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1) }));
+      wrap.appendChild(row); root.appendChild(wrap);
+      const k = h('div', 'keys'); k.style.marginTop = '18px';
+      for (const m of VOICE_MODES) cap(k, VOICE_ICON[m], () => { d.mode = m; changed(true); refreshTool(); }, { lit: d.mode === m, label: VOICE_LABEL[m] });
+      root.appendChild(k); paint();
+    },
+  };
   TOOLS.name = {
     build(card, root) {
       const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Name');
@@ -463,6 +491,7 @@
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
     tempo: () => 'Set the tempo and the swing', key: () => 'Choose the key', name: () => 'Name the track', master: () => 'Glue the mix and shape its tone',
+    words: () => 'Type a few words for a voice to say', voice: () => 'Choose the steps the voice speaks on',
     kit: () => 'Dial in the drum sounds', kitAlt: () => 'Dial in a second set of drum sounds',
     bass: () => 'Dial in the acid bass', bassAlt: () => 'Dial in a second bass sound',
     drive: () => 'Set the drive on the bass at its most', delay: () => 'Set the echo on the bass at its most',
@@ -575,6 +604,7 @@
     for (const l of madeLines(song)) key(bs, 'Line ' + LINE_NO[l], 'editLine', { line: l });
     key(bs, 'Sweep', 'sweep', {});
     key(bs, 'Sound 2', 'bassAlt', {});
+    if (canOpen(song, 'words', {})) { const vo = row('Voice', 'movement'); key(vo, 'Words', 'words', {}); key(vo, 'Steps', 'voice', {}); }
     const sg = row('Track', 'song');
     for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['master', 'Master'], ['name', 'Name']]) key(sg, label, id, {});
     el.appendChild(body);
@@ -628,7 +658,9 @@
   function renderStrip() {
     const tr = $('#tracks'); tr.innerHTML = '';
     const card = song.current, scene = sceneFor(previewSong(), card ? song.current : null, listen && listen.sec == null ? listen : null);
-    for (const t of TRACKS) {
+    const shown = TRACKS.filter((t) => t !== 'voice' || hasVoice(song) || (card && TASKS[card.task].track === 'voice'));
+    tr.style.gridTemplateColumns = `repeat(${shown.length}, minmax(0, 1fr))`;
+    for (const t of shown) {
       const c = h('div', 'trk' + (card && TASKS[card.task].track === t ? ' target' : '') + (hasMaterial(song, t) ? ' has' : ''));
       c.appendChild(h('b', null, TRACK_NAMES[t]));
       const vol = h('div', 'vol', '<i></i>'); vol.tabIndex = 0; vol.setAttribute('role', 'slider'); vol.setAttribute('aria-label', TRACK_NAMES[t] + ' level');
