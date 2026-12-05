@@ -108,7 +108,7 @@ const chordName = (song, ch) => NOTE_NAMES[mod(song.key + (SCALES[song.scale] ||
 const TRACK_IDS = ['drums', 'bass', 'chords', 'lead', 'resample'];
 const PITCHED = ['bass', 'chords', 'lead'];
 const TRACK_NAMES = { drums: 'Drums', bass: 'Bass', chords: 'Chords', lead: 'Lead', resample: 'Resample' };
-const TRACK_BASE = { bass: 36, chords: 48, lead: 72, resample: 60 };
+const TRACK_BASE = { bass: 24, chords: 48, lead: 72, resample: 60 };
 const SECTION_BARS = 4;
 const SECTION_STEPS = SECTION_BARS * 16;
 const MAX_SECTIONS = 6;
@@ -138,11 +138,16 @@ function defaultSynth(role) {
 function defaultKit() {
   return { engine: 'kit', chosen: false, style: 0.5, voices: DRUM_LANES.map((n) => ({ tune: 0.5, decay: 0.5, tone: 0.5, drive: 0.2 })) };
 }
+/* the bass is a 303-style voice: one oscillator, a resonant low-pass with
+   its own decaying envelope, accents and slides */
+const defaultAcid = () => ({ engine: 'acid', chosen: false, wave: 'saw', cutoff: 0.35, res: 0.7, env: 0.55, dec: 0.4, accent: 0.6, oct: 0 });
+const ACID_KNOBS = ['cutoff', 'res', 'env', 'dec', 'accent'];
+const BASS_DEGREES = 18; // the step sequencer's range: two and a half octaves of the scale
 const defaultSampler = () => ({ engine: 'sampler', chosen: false, src: null, slices: 8, pitch: 0, reverse: false, gate: 0.8, tone: 0.7 });
 function freshTrack(id) {
   return {
     id, role: id,
-    sound: id === 'drums' ? defaultKit() : id === 'resample' ? defaultSampler() : defaultSynth(id),
+    sound: id === 'drums' ? defaultKit() : id === 'bass' ? defaultAcid() : id === 'resample' ? defaultSampler() : defaultSynth(id),
     fx: [], level: 0.8, pan: 0, width: 0.5, sends: {}, mods: [],
   };
 }
@@ -152,7 +157,7 @@ function freshSection(id) {
 function newSong(seed, mode = 'open') {
   seed = (seed >>> 0) || 1;
   return {
-    v: 2, seed, rng: seed | 0, plan: buildPlan(mulberry(seed ^ 0x5bd1e995)),
+    v: 3, seed, rng: seed | 0, plan: buildPlan(mulberry(seed ^ 0x5bd1e995)),
     tempo: 110, swing: 50, key: 9, scale: 'minor', name: '',
     master: [], tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, freshTrack(t)])),
     sections: [freshSection('A')], order: ['A'],
@@ -204,7 +209,7 @@ function offer(rng, song, make, n = 4, lean = 1) {
    Generators: everything the app offers or gives comes from here
    ========================================================================== */
 const SYNTH_PARAMS = ['cutoff', 'res', 'fenv', 'drive', 'detune', 'sub', 'atk', 'dec', 'sus', 'rel', 'glide', 'wobble', 'wobRate', 'tape'];
-const LOCK_PARAMS = { synth: ['cutoff', 'res', 'drive', 'dec', 'fenv'], kit: ['tune', 'decay', 'tone', 'drive'], sampler: ['pitch', 'tone', 'gate'] };
+const LOCK_PARAMS = { acid: ['cutoff', 'cutoff', 'res', 'env', 'dec'], synth: ['cutoff', 'res', 'drive', 'dec', 'fenv'], kit: ['tune', 'decay', 'tone', 'drive'], sampler: ['pitch', 'tone', 'gate'] };
 const OSCS = ['saw', 'square', 'tri', 'sine', 'pulse', 'fm'];
 function genSynth(rng, role) {
   const bassy = role === 'bass', padish = role === 'chords';
@@ -333,13 +338,43 @@ function genProgression(rng, song) {
   const complex = chords.reduce((a, c) => a + SHAPE_RICH[c.shape], 0) / chords.length;
   return { chords, traits: { complex, bright: SCALE_BRIGHT[song.scale] ?? 0.5 } };
 }
+/* acid: a 303 patch, a four-on-the-floor beat, a 16-step line */
+function genAcid(rng) {
+  return { engine: 'acid', chosen: true, wave: chance(rng, 0.65) ? 'saw' : 'square', cutoff: 0.15 + rng() * 0.45, res: 0.45 + rng() * 0.5, env: 0.3 + rng() * 0.65, dec: 0.15 + rng() * 0.6, accent: 0.4 + rng() * 0.55, oct: 0 };
+}
+const acidTraits = (a) => ({ bright: clamp(a.cutoff * 0.6 + a.env * 0.4, 0, 1), energy: clamp(a.res * 0.5 + a.accent * 0.5, 0, 1) });
+function genAcidBeat(rng, len, dens) {
+  const lanes = DRUM_LANES.map(() => Array(len).fill(null));
+  const hat = pick(rng, ['off', 'off', 'eighths', 'sixteenths']), clap = chance(rng, 0.8), busy = dens > 0.55;
+  for (let i = 0; i < len; i++) {
+    const b = i % 16;
+    if (b % 4 === 0) lanes[0][i] = { v: 0.95 };
+    else if (busy && (b === 14 || b === 7) && chance(rng, 0.25)) lanes[0][i] = { v: 0.7 };
+    if (clap && (b === 4 || b === 12)) lanes[1][i] = { v: 0.9 };
+    if (b % 4 === 2) lanes[chance(rng, 0.75) ? 3 : 2][i] = { v: 0.8 };
+    else if (hat === 'sixteenths' || (hat === 'eighths' && b % 2 === 0)) lanes[2][i] = { v: b % 4 === 0 ? 0.5 : 0.65 };
+    if (b % 4 !== 0 && chance(rng, dens * 0.18)) lanes[4][i] = { v: 0.7 };
+  }
+  return lanes;
+}
+/* cells for the bass step sequencer: each step is a note {v, n: {s}} or off {r: 1} */
+function genAcidLine(rng, dens) {
+  const home = 7, near = [0, 0, 0, 2, 4, 6, -1, 3, 7, 7, -7], cells = [];
+  let cur = home;
+  for (let i = 0; i < 16; i++) {
+    if (i > 0 && !chance(rng, 0.45 + dens * 0.5)) { cells.push({ r: 1 }); continue; }
+    cur = chance(rng, 0.55) ? home + pick(rng, near) : clamp(cur + rint(rng, -2, 2), 0, BASS_DEGREES - 1);
+    cells.push({ v: 0.7, n: { s: clamp(cur, 0, BASS_DEGREES - 1) } });
+  }
+  return cells;
+}
 function genKey(rng) {
   const scale = pick(rng, Object.keys(SCALES)), key = rint(rng, 0, 11);
   return { key, scale, traits: { bright: SCALE_BRIGHT[scale] } };
 }
 function genTempo(rng) {
-  const bpm = Math.round(75 + rng() * 100);
-  return { bpm, traits: { energy: (bpm - 75) / 100 } };
+  const bpm = Math.round(118 + rng() * 26);
+  return { bpm, traits: { energy: (bpm - 118) / 26 } };
 }
 const FX_TYPES = ['thin', 'filter', 'crush', 'drive', 'delay', 'reverb', 'echo', 'chorus'];
 function genFx(rng, type) {
@@ -393,30 +428,36 @@ const noteForHit = (p, k) => (p.notes && p.notes.length ? p.notes[k % p.notes.le
    result). commit is the only place a card writes the song.
    ========================================================================== */
 const CATS = ['sound', 'rhythm', 'pitch', 'structure', 'movement', 'mix', 'song'];
-const LIVE = ['drums', 'bass', 'chords', 'lead']; // the tracks the plan fills (Resample is shelved)
+const LIVE = ['drums', 'bass']; // an acid track: a drum machine and a 303
 const PLAN_SECTIONS = ['A', 'B', 'C'];
-const MATERIAL = [['beat', 'drums'], ['chords', 'chords'], ['comp', 'chords'], ['bassline', 'bass'], ['melody', 'lead']];
+const MATERIAL = [['beat', 'drums'], ['bassline', 'bass'], ['accents', 'bass'], ['slides', 'bass']];
 const MATERIAL_TASKS = MATERIAL.map((m) => m[0]);
 const TASKS = {};
 const TASK_LIST = [];
 function task(def) { TASKS[def.id] = def; TASK_LIST.push(def); }
 const targetKey = (t) => [t.track, t.section].filter(Boolean).join('@') || 'song';
 const setDone = (song, k) => { song.set[k] = true; };
-function buildPlan(rng) {
+function buildPlan() {
   const pts = [], add = (task, target = {}) => pts.push({ task, target, state: 'todo' });
   add('tempo'); add('key'); add('swing');
   for (const d of ['kick', 'snare', 'hats', 'perc']) add(d, { track: 'drums' });
-  for (const t of PITCHED) add('sound', { track: t });
+  add('bass', { track: 'bass' });
   for (const s of PLAN_SECTIONS) {
-    for (const [id, track] of MATERIAL) if (s === 'A' || id !== 'comp') add(id, { track, section: s });
+    for (const [id, track] of MATERIAL) add(id, { track, section: s });
     add('variation', { section: s }); add('fill', { track: 'drums', section: s });
   }
-  for (const t of LIVE) add('fx', { track: t });
-  add('accents', { track: 'drums' }); add('locks', { track: pick(rng, PITCHED) }); add('lfo', { track: pick(rng, LIVE) }); add('ties', { track: pick(rng, ['bass', 'lead']) });
+  add('drive', { track: 'bass' }); add('dynamics', { track: 'drums' }); add('locks', { track: 'bass' }); add('lfo', { track: 'bass' });
   add('levels'); add('order'); add('name');
   return pts;
 }
-const materialSettled = (song, s) => !!section(song, s) && song.plan.filter((p) => p.target.section === s && MATERIAL_TASKS.includes(p.task)).every((p) => p.state !== 'todo');
+/* a section's parts are settled when each of its part cards has been played, or can't be (no notes to accent) */
+function materialSettled(song, s) {
+  if (!section(song, s)) return false;
+  const pts = song.plan.filter((p) => p.target.section === s && MATERIAL_TASKS.includes(p.task));
+  const core = pts.filter((p) => p.task === 'beat' || p.task === 'bassline');
+  if (core.some((p) => p.state === 'todo')) return false;
+  return pts.every((p) => p.state !== 'todo' || !TASKS[p.task].ready(song, p.target));
+}
 /* swing only matters once something plays on the off 16ths */
 const swingable = (song) => song.sections.some((s) => LIVE.some((t) => { const p = s.patterns[t]; return !!p && p.lanes.some((l) => l.filter((x, i) => isHit(x) && i % 2 === 1).length >= 3); }));
 /* the clips the arrangement is built from: each section and, once made, its variation */
@@ -434,7 +475,7 @@ const anySection = (song, track, test) => song.sections.some((s) => test(s.patte
 /* ---------- song ---------- */
 task({
   id: 'tempo', name: 'Tempo', cat: 'song', kinds: ['pick'], ready: () => true, mode: () => 'new',
-  gen(song, card, rng) { card.options = offer(rng, song, genTempo, 4).sort((a, b) => a.bpm - b.bpm); },
+  gen(song, card, rng) { card.options = offer(rng, song, genTempo, 2).sort((a, b) => a.bpm - b.bpm); },
   commit(song, card, res) {
     if (res.tap == null && res.pick == null) return;
     const o = res.tap ? { bpm: clamp(Math.round(res.tap), 60, 200) } : card.options[res.pick]; song.tempo = o.bpm; learn(song, { energy: clamp((o.bpm - 75) / 100, 0, 1) });
@@ -463,45 +504,31 @@ const DRUM_CARDS = { kick: [0], snare: [1], hats: [2, 3], perc: [4] };
 for (const [id, lanes] of Object.entries(DRUM_CARDS)) task({
   id, name: id[0].toUpperCase() + id.slice(1), cat: 'sound', kinds: ['shape'], lanes, ready: () => true,
   mode: (song) => (song.set[id] ? 'reshape' : 'new'),
-  gen(song, card, rng) { const kit = song.tracks.drums.sound, fresh = genKit(rng); card.given = lanes.map((l) => clone(kit.voices[l])); card.idea = lanes.map((l) => clone(fresh.voices[l])); },
+  gen(song, card, rng) { const kit = song.tracks.drums.sound, fresh = genKit(rng); card.given = clone(kit.voices[lanes[0]]); card.idea = clone(fresh.voices[lanes[0]]); },
   commit(song, card, res) {
     const d = res.draft || card.given, kit = song.tracks.drums.sound;
-    lanes.forEach((l, i) => { kit.voices[l] = clone(d[i]); });
+    for (const l of lanes) kit.voices[l] = clone(d); // the hats share one set of settings
     kit.chosen = true; setDone(song, id);
-    learn(song, { bright: d.reduce((a, v) => a + v.tone, 0) / d.length, energy: d.reduce((a, v) => a + v.drive, 0) / d.length });
+    learn(song, { bright: d.tone, energy: d.drive });
   },
 });
-/* one sound card per pitched track: four starting points and the full synth */
 task({
-  id: 'sound', name: 'Sound', cat: 'sound', kinds: ['shape'], ready: () => true,
-  mode: (song, t) => (song.tracks[t.track].sound.chosen ? 'reshape' : 'new'),
-  gen(song, card, rng) {
-    const role = card.target.track;
-    card.options = offer(rng, song, (r) => { const s = genSynth(r, role); return { sound: s, traits: synthTraits(s) }; }, 4);
-    card.given = clone(song.tracks[role].sound); card.idea = clone(card.options[0].sound);
-    card.preset = -1;
-  },
-  commit(song, card, res) { const s = clone(res.draft || card.given); s.chosen = true; song.tracks[card.target.track].sound = s; learn(song, synthTraits(s)); },
+  id: 'bass', name: 'Bass', cat: 'sound', kinds: ['shape'], ready: () => true, mode: (song) => (song.tracks.bass.sound.chosen ? 'reshape' : 'new'),
+  gen(song, card, rng) { card.given = clone(song.tracks.bass.sound); card.idea = Object.assign(genAcid(rng), { oct: card.given.oct || 0 }); },
+  commit(song, card, res) { const a = clone(res.draft || card.given); a.engine = 'acid'; a.chosen = true; song.tracks.bass.sound = a; learn(song, acidTraits(a)); },
 });
-/* effects fit the track's role, plus one from outside it */
-const FX_ROLE = {
-  drums: ['crush', 'drive', 'reverb', 'filter'], bass: ['drive', 'crush', 'filter', 'chorus'],
-  chords: ['reverb', 'chorus', 'delay', 'echo', 'filter', 'thin'], lead: ['delay', 'echo', 'reverb', 'chorus', 'drive', 'thin'],
-};
+/* the one effect: drive on the bass. It opens off (mix 0). */
 task({
-  id: 'fx', name: 'Effect', cat: 'sound', kinds: ['pick'], ready: (song, t) => trackHasMaterial(song, t.track),
-  mode: (song, t) => (song.tracks[t.track].fx.length ? 'reshape' : 'new'),
+  id: 'drive', name: 'Drive', cat: 'sound', kinds: ['shape'], ready: (song, t) => trackHasMaterial(song, t.track), mode: () => 'new',
   gen(song, card, rng) {
-    const fit = FX_ROLE[card.target.track].slice(), types = [];
-    while (types.length < 3 && fit.length) types.push(fit.splice(Math.floor(rng() * fit.length), 1)[0]);
-    card.options = types.map((t) => genFx(rng, t));
-    const wild = genFx(rng, pick(rng, FX_TYPES.filter((t) => !types.includes(t)))); wild.wild = true; card.options.push(wild);
+    const cur = song.tracks[card.target.track].fx.find((f) => f.type === 'drive');
+    card.given = cur ? clone(cur) : { type: 'drive', a: 0.5, b: 0.5, mix: 0 };
+    card.idea = { type: 'drive', a: 0.35 + rng() * 0.6, b: 0.5, mix: 0.4 + rng() * 0.6 };
   },
   commit(song, card, res) {
-    if (!res.draft) return; // nothing chosen: no effect
-    const tr = song.tracks[card.target.track], fx = clone(res.draft); delete fx.wild;
-    const at = tr.fx.findIndex((x) => x.type === fx.type);
-    if (at >= 0) tr.fx[at] = fx; else if (tr.fx.length >= MAX_FX) tr.fx[tr.fx.length - 1] = fx; else tr.fx.push(fx);
+    const tr = song.tracks[card.target.track], d = clone(res.draft || card.given);
+    tr.fx = tr.fx.filter((f) => f.type !== 'drive');
+    if (d.mix > 0.005) tr.fx.push({ type: 'drive', a: clamp(d.a, 0, 1), b: 0.5, mix: clamp(d.mix, 0, 1) });
   },
 });
 
@@ -522,21 +549,9 @@ task({
     const p = lanesOrNull(song, card.target);
     const len = p ? p.len : pick(rng, [16, 16, 32]);
     card.given = p ? clone(p.lanes) : DRUM_LANES.map(() => Array(len).fill(null));
-    card.idea = genRhythm(rng, 'drums', len, lerp(rng(), song.profile.dens, 0.4)).lanes;
+    card.idea = genAcidBeat(rng, len, lerp(rng(), song.profile.dens, 0.4));
   },
   commit(song, card, res) { const lanes = clone(res.draft || card.given); writeLanes(song, card.target, lanes); learn(song, { dens: rhythmDensity(lanes) }); },
-});
-/* the rhythm the chords are played in */
-task({
-  id: 'comp', name: 'Comp', cat: 'rhythm', kinds: ['make', 'shape'], ready: (song, t) => !!section(song, t.section),
-  mode: (song, t) => { const p = lanesOrNull(song, t); return p && !p.given ? 'reshape' : 'new'; },
-  kind: (rng, mode) => (mode === 'reshape' ? 'shape' : chance(rng, 0.35) ? 'make' : 'shape'),
-  gen(song, card, rng) {
-    const p = lanesOrNull(song, card.target);
-    card.given = p ? clone(p.lanes) : [Array(16).fill(null)];
-    card.idea = [genPitchedLane(rng, card.given[0].length, 0.2 + rng() * 0.7, 'chords')];
-  },
-  commit(song, card, res) { writeLanes(song, card.target, clone(res.draft || card.given), [{ c: 0 }]); },
 });
 task({
   id: 'fill', name: 'Fill', cat: 'rhythm', kinds: ['make'],
@@ -551,8 +566,9 @@ task({
   },
   commit(song, card, res) { patternOf(song, card.target.track, card.target.section).fill = clone(res.draft || card.given); },
 });
+/* how hard each drum hits */
 task({
-  id: 'accents', name: 'Accents', cat: 'rhythm', kinds: ['shape'], ready: (song, t) => anySection(song, t.track, hasPattern),
+  id: 'dynamics', name: 'Dynamics', cat: 'rhythm', kinds: ['shape'], ready: (song, t) => anySection(song, t.track, hasPattern),
   resolve: (song, t, rng) => resolveSection(song, t, rng, hasPattern), mode: () => 'reshape',
   gen(song, card, rng) { card.given = patternOf(song, card.target.track, card.target.section).lanes.map((l) => l.map((s) => (isHit(s) ? s.v : null))); card.idea = card.given.map((l) => l.map((v, i) => (v == null ? null : clamp((i % 4 === 0 ? 0.75 : 0.35) + rng() * 0.3, 0.05, 1)))); },
   commit(song, card, res) {
@@ -561,104 +577,90 @@ task({
   },
 });
 
-/* ---------- pitch ---------- */
-task({
-  id: 'chords', name: 'Chords', cat: 'pitch', kinds: ['pick', 'make'], ready: (song, t) => !!section(song, t.section),
-  mode: (song, t) => (section(song, t.section).chords ? 'reshape' : 'new'),
-  gen(song, card, rng) {
-    const cur = section(song, card.target.section).chords;
-    if (card.kind === 'pick') card.options = offer(rng, song, (r) => genProgression(r, song), 4);
-    else { card.given = cur ? clone(cur) : [clone(DEFAULT_CHORD)]; card.idea = genProgression(rng, song).chords; }
-  },
-  commit(song, card, res) {
-    const s = section(song, card.target.section);
-    if (card.kind === 'pick' && res.pick == null) return;
-    const o = card.kind === 'pick' ? card.options[res.pick] : { chords: res.draft || card.given };
-    s.chords = clone(o.chords);
-    learn(song, o.traits || { complex: o.chords.reduce((a, c) => a + SHAPE_RICH[c.shape], 0) / o.chords.length });
-    // a prerequisite the app can make: something to hear the chords on
-    if (!hasPattern(s.patterns.chords)) { const p = freshPattern(16, 1); p.lanes[0][0] = { v: 0.8 }; p.notes = [{ c: 0 }]; p.given = true; s.patterns.chords = p; }
-  },
-});
-/* Bassline and Melody are one roll: timing and pitch together. The card's
-   draft is a cell per step: null, {r: 1}, or a hit carrying its note as n.
-   Bass rows are chord tones (BASS_LADDER); melody rows are scale degrees. */
-const BASS_LADDER = [{ c: 2, o: -1 }, { c: 0, o: 0 }, { c: 1, o: 0 }, { c: 2, o: 0 }, { c: 0, o: 1 }, { c: 1, o: 1 }, { c: 2, o: 1 }];
-const MEL_LO = -3, MEL_HI = 9;
-function toLadder(song, n, chord) {
-  const i = n.c != null ? BASS_LADDER.findIndex((x) => x.c === n.c && x.o === (n.o || 0)) : -1;
-  if (i >= 0) return clone(BASS_LADDER[i]);
-  const m = noteMidi(song, n, chord, 36);
-  return clone(BASS_LADDER.reduce((a, b) => (Math.abs(noteMidi(song, b, chord, 36) - m) < Math.abs(noteMidi(song, a, chord, 36) - m) ? b : a)));
-}
-function toDegree(song, n, chord) {
-  if (n.s != null) return { s: clamp(n.s, MEL_LO, MEL_HI) };
-  const m = noteMidi(song, n, chord, 60); let best = 0;
-  for (let d = MEL_LO; d <= MEL_HI; d++) if (Math.abs(degreeMidi(song.key, song.scale, d) - m) < Math.abs(degreeMidi(song.key, song.scale, best) - m)) best = d;
-  return { s: best };
-}
-function patternCells(song, track, sec, p) {
-  const cells = Array(p.len).fill(null); let k = 0;
-  p.lanes[0].forEach((st, i) => {
-    if (isHit(st)) { const n = noteForHit(p, k++) || { c: 0 }, ch = chordAt(sec, i); cells[i] = Object.assign(clone(st), { n: track === 'bass' ? toLadder(song, n, ch) : toDegree(song, n, ch) }); }
-    else if (st && st.r) cells[i] = { r: 1 };
-  });
-  return cells;
-}
-function genCells(rng, track, len, dens, flat) {
-  const lane = genPitchedLane(rng, len, dens, track), hits = lane.filter(isHit).length;
-  const notes = flat ? null : track === 'bass' ? genBassNotes(rng, hits) : genMelody(rng, hits, { lo: MEL_LO, hi: MEL_HI });
+/* ---------- the bass line ---------- */
+/* The bassline card is a step sequencer: sixteen steps, each a note on a
+   scale degree (0 .. BASS_DEGREES - 1 above the key's low root) or off.
+   Its draft is a cell per step: {v, n: {s}, tie?, locks?} or {r: 1}.
+   Accents and slides are cards of their own, per step that has a note. */
+const ACCENT_V = 1, PLAIN_V = 0.7;
+const isAccent = (st) => isHit(st) && st.v >= 0.95;
+const lanesOrNull2 = (song, t) => { const p = patternOf(song, t.track, t.section); return hasPattern(p) ? p : null; };
+function patternCells(song, p) {
   let k = 0;
-  return lane.map((st) => (isHit(st) ? Object.assign({}, st, { n: flat ? (track === 'bass' ? { c: 0, o: 0 } : { s: 0 }) : notes[k++] }) : st));
+  return p.lanes[0].slice(0, 16).map((st) => {
+    if (!isHit(st)) return { r: 1 };
+    const n = noteForHit(p, k++) || { s: 7 };
+    return Object.assign(clone(st), { n: { s: clamp(n.s != null ? n.s : 7, 0, BASS_DEGREES - 1) } });
+  });
 }
+const blankCells = () => Array.from({ length: 16 }, () => ({ r: 1 }));
 function writeCells(song, t, cells) {
   const s = section(song, t.section);
   if (!cells.some(isHit)) { s.patterns[t.track] = null; return; }
-  const p = s.patterns[t.track] || freshPattern(cells.length, 1);
-  p.len = cells.length;
-  p.lanes = [cells.map((c) => { if (!c) return null; if (c.r) return { r: 1 }; const o = clone(c); delete o.n; return o; })];
-  p.notes = cells.filter(isHit).map((c) => clone(c.n));
-  delete p.given;
+  const p = s.patterns[t.track] || freshPattern(16, 1);
+  p.len = 16;
+  p.lanes = [cells.map((c) => { if (!isHit(c)) return { r: 1 }; const o = clone(c); delete o.n; return o; })];
+  p.notes = cells.filter(isHit).map((c) => ({ s: clamp(Math.round(c.n.s), 0, BASS_DEGREES - 1) }));
   s.patterns[t.track] = p;
 }
-for (const [id, name] of [['bassline', 'Bassline'], ['melody', 'Melody']]) task({
-  id, name, cat: 'pitch', kinds: ['make', 'shape'], ready: (song, t) => !!section(song, t.section),
-  mode: (song, t) => (lanesOrNull(song, t) ? 'reshape' : 'new'),
-  kind: (rng, mode) => (mode === 'reshape' ? 'shape' : chance(rng, 0.3) ? 'make' : 'shape'),
+const keySettled = (song) => song.plan.every((p) => p.task !== 'key' || p.state !== 'todo');
+task({
+  id: 'bassline', name: 'Bassline', cat: 'pitch', kinds: ['shape'],
+  ready: (song, t) => !!section(song, t.section) && keySettled(song), // the key comes before any notes
+  mode: (song, t) => (lanesOrNull2(song, t) ? 'reshape' : 'new'),
   gen(song, card, rng) {
-    const t = card.target, p = lanesOrNull(song, t);
-    card.given = p ? patternCells(song, t.track, section(song, t.section), p) : Array(16).fill(null); // what's there stays as it is
-    card.idea = genCells(rng, t.track, card.given.length, lerp(rng(), song.profile.dens, 0.3), false);
+    const p = lanesOrNull2(song, card.target);
+    card.given = p ? patternCells(song, p) : blankCells(); // what's there stays as it is
+    card.idea = genAcidLine(rng, lerp(rng(), song.profile.dens, 0.3));
   },
   commit(song, card, res) { writeCells(song, card.target, clone(res.draft || card.given)); },
 });
-const twoHits = (p) => patternHits(p) >= 2;
+/* one value per step: null where there is no note, else 0 or 1 */
+const stepFlags = (p, test) => p.lanes[0].slice(0, 16).map((st) => (isHit(st) ? (test(st) ? 1 : 0) : null));
+const hasNotes = (n) => (p) => patternHits(p) >= n;
 task({
-  id: 'ties', name: 'Ties', cat: 'pitch', kinds: ['shape'], ready: (song, t) => anySection(song, t.track, twoHits),
-  resolve: (song, t, rng) => resolveSection(song, t, rng, twoHits), mode: () => 'reshape',
+  id: 'accents', name: 'Accents', cat: 'pitch', kinds: ['shape'], ready: (song, t) => !!lanesOrNull2(song, t), mode: () => 'reshape',
+  gen(song, card, rng) { card.given = stepFlags(patternOf(song, 'bass', card.target.section), isAccent); card.idea = card.given.map((v) => (v == null ? null : chance(rng, 0.3) ? 1 : 0)); },
+  commit(song, card, res) {
+    const d = res.draft || card.given;
+    patternOf(song, 'bass', card.target.section).lanes[0].forEach((st, i) => { if (isHit(st) && d[i] != null) st.v = d[i] ? ACCENT_V : PLAIN_V; });
+  },
+});
+/* a slide carries the note before it into this one without a new strike */
+task({
+  id: 'slides', name: 'Slides', cat: 'pitch', kinds: ['shape'], ready: (song, t) => hasNotes(2)(patternOf(song, t.track, t.section)), mode: () => 'reshape',
   gen(song, card, rng) {
-    card.given = patternOf(song, card.target.track, card.target.section).lanes[0].map((s) => (isHit(s) ? (s.slide ? 2 : s.tie ? 1 : 0) : null));
-    let first = true; card.idea = card.given.map((v) => { if (v == null) return null; if (first) { first = false; return 0; } const r = rng(); return r < 0.5 ? 0 : r < 0.78 ? 1 : 2; });
+    card.given = stepFlags(patternOf(song, 'bass', card.target.section), (st) => !!st.tie);
+    card.idea = card.given.map((v, i) => (v == null ? null : i > 0 && card.given[i - 1] != null && chance(rng, 0.4) ? 1 : 0));
   },
   commit(song, card, res) {
-    const d = res.draft || card.given, l = patternOf(song, card.target.track, card.target.section).lanes[0];
-    l.forEach((s, i) => { if (!isHit(s) || d[i] == null) return; delete s.tie; delete s.slide; if (d[i] === 1) s.tie = true; if (d[i] === 2) s.slide = true; });
+    const d = res.draft || card.given;
+    patternOf(song, 'bass', card.target.section).lanes[0].forEach((st, i) => { if (!isHit(st) || d[i] == null) return; delete st.slide; if (d[i]) st.tie = true; else delete st.tie; });
   },
 });
 
 /* ---------- structure ---------- */
 /* a variation is the section with tracks muted: subtraction only ever
    happens this way, and nothing the player made is deleted */
+/* what a variation can mute: each drum that plays, and the bass */
+function mutables(song, sec) {
+  const s = section(song, sec), out = [];
+  if (!s) return out;
+  const d = s.patterns.drums;
+  if (d) d.lanes.forEach((l, i) => { if (l.some(isHit)) out.push({ key: 'lane' + i, lane: i }); });
+  if (hasPattern(s.patterns.bass)) out.push({ key: 'bass', track: 'bass' });
+  return out;
+}
 task({
   id: 'variation', name: 'Variation', cat: 'structure', kinds: ['make'],
-  ready: (song, t) => materialSettled(song, t.section) && LIVE.filter((x) => hasPattern(section(song, t.section).patterns[x])).length >= 2,
+  ready: (song, t) => materialSettled(song, t.section) && mutables(song, t.section).length >= 2,
   mode: (song, t) => (section(song, t.section).alt ? 'reshape' : 'new'),
   gen(song, card, rng) {
-    const s = section(song, card.target.section), live = LIVE.filter((t) => hasPattern(s.patterns[t]));
+    const s = section(song, card.target.section), all = mutables(song, card.target.section).map((m) => m.key);
     card.given = { mutes: s.alt ? Object.assign({}, s.alt.mutes) : {} }; // nothing muted: no variation yet
-    const mutes = {}; for (const t of live) if (chance(rng, 0.4)) mutes[t] = true;
-    if (!Object.keys(mutes).length) mutes[pick(rng, live)] = true;
-    if (Object.keys(mutes).length === live.length) delete mutes[pick(rng, live)];
+    const mutes = {}; for (const k of all) if (chance(rng, 0.35)) mutes[k] = true;
+    if (!Object.keys(mutes).length) mutes[pick(rng, all)] = true;
+    if (Object.keys(mutes).length === all.length) delete mutes[pick(rng, all)];
     card.idea = { mutes };
   },
   commit(song, card, res) {
@@ -672,7 +674,7 @@ task({
   },
 });
 task({
-  id: 'order', name: 'Order', cat: 'structure', kinds: ['make'], ready: (song) => clips(song).length >= 2 && song.plan.every((p) => !p.target.section || p.state !== 'todo'), mode: () => 'new',
+  id: 'order', name: 'Order', cat: 'structure', kinds: ['make'], ready: (song) => clips(song).length >= 2 && song.plan.every((p) => !p.target.section || p.state !== 'todo' || !TASKS[p.task].ready(song, p.target)), mode: () => 'new',
   gen(song, card, rng) {
     card.given = song.order.slice(); // the clips in the sequence they were made
     const ids = clips(song), n = 6 + Math.floor(rng() * 5); card.idea = [];
@@ -727,12 +729,13 @@ const LATE = { levels: 3, order: 4, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
   let w = 1;
-  if (t === 'tempo' || t === 'key') w = 1 + 5 * (1 - f) ** 2;
+  if (t === 'key') w = 4 + 6 * (1 - f) ** 2; // the key comes before any notes
+  else if (t === 'tempo') w = tracksWithMaterial(song).length ? 6 : 0.25; // better with something to hear it on
   else if (MATERIAL_TASKS.includes(t)) w = p.target.section === 'A' ? 3 : 2.5;
-  else if (DRUM_CARDS[t] || t === 'sound') w = 2;
+  else if (DRUM_CARDS[t] || t === 'bass') w = 2;
   else if (t === 'variation' || t === 'fill') w = 1.5;
   else if (LATE[t]) w = 0.02 + 3 * f ** LATE[t];
-  else if (t !== 'swing') w = 0.08 + 2.5 * f * f; // fx, accents, locks, lfo, ties
+  else if (t !== 'swing') w = 0.08 + 2.5 * f * f; // drive, dynamics, locks, lfo
   const last = song.history[song.history.length - 1];
   if (last && last.target) {
     if (p.target.track && p.target.track === last.target.track) w *= 6;
@@ -783,6 +786,7 @@ function unlock(song) {
 }
 function settle(song, state, entry) {
   const card = song.current;
+  if (card.revisit) { if (state === 'done' && song.plan[card.point]) song.plan[card.point].state = 'done'; song.current = null; return card; }
   if (song.plan[card.point]) song.plan[card.point].state = state;
   song.history.push(Object.assign({ task: card.task, cat: TASKS[card.task].cat, target: clone(card.target), kind: card.kind, mode: card.mode, secs: Math.round(card.secs || 0) }, entry));
   song.current = null;
@@ -798,6 +802,7 @@ function complete(song, res) {
   res = res || card.result || {};
   if (!touched(card, res)) return skip(song); // nothing changed: the player is happy with it as it is
   TASKS[card.task].commit(song, card, res);
+  if (card.revisit) return settle(song, 'done');
   song.cardsDone++;
   if (song.cardsDone % HELPER_EVERY === 0) song.helpers++;
   return settle(song, 'done');
@@ -817,11 +822,26 @@ function reroll(song) {
   return card;
 }
 
+/* after the cards: open any point of the plan again, to edit that part */
+const canRevisit = (song, i) => { const p = song.plan[i]; return !!p && (!p.target.section || !!section(song, p.target.section)) && TASKS[p.task].ready(song, p.target) !== false && (p.task !== 'order' || clips(song).length >= 2); };
+function revisit(song, i) {
+  const p = song.plan[i];
+  if (!p || song.current) return null;
+  const t = TASKS[p.task], rng = rngFrom(nextSeed(song));
+  let target = clone(p.target);
+  if (t.resolve) { try { target = t.resolve(song, target, rng); } catch (e) { return null; } if (!target.section) return null; }
+  const mode = t.mode(song, target);
+  const card = { n: song.history.length, point: i, task: p.task, target, mode, kind: t.kinds[0], seed: nextSeed(song), secs: 0, revisit: true };
+  generate(song, card);
+  song.current = card;
+  return card;
+}
+
 /* ---------- saving ---------- */
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 2) throw new Error('not a Mono song');
+  if (!s || s.v !== 3) throw new Error('not a Mono song');
   for (const t of TRACK_IDS) if (!s.tracks[t]) s.tracks[t] = freshTrack(t);
   s.set = s.set || {};
   return s;
@@ -864,12 +884,14 @@ function planSong(song, opts = {}) {
     const s = section(song, id[0]);
     if (!s) continue;
     const mutes = id.length > 1 && s.alt ? Object.assign({}, s.mutes, s.alt.mutes) : s.mutes;
+    if (id.length > 1 && s.alt && s.alt.mutes.bass) mutes.bass = true;
     for (const tid of TRACK_IDS) {
       if (opts.tracks && !opts.tracks.includes(tid)) continue;
       if (mutes[tid] && !opts.ignoreMutes) continue;
       const p = s.patterns[tid], tr = song.tracks[tid];
       if (!hasPattern(p)) continue;
       p.lanes.forEach((lane, li) => {
+        if (tid === 'drums' && mutes['lane' + li] && !opts.ignoreMutes) return;
         let hitN = 0, open = null;
         for (let i = 0; i < SECTION_STEPS; i++) {
           const inFill = p.fill && i >= SECTION_STEPS - 16;
@@ -988,6 +1010,7 @@ class Engine {
     const dest = this.chans[ev.track].input;
     if (ev.track === 'drums') return playDrum(this.ctx, dest, this.noise, ev.lane, ev.P, ev.v, t);
     if (ev.track === 'resample') return playSlice(this.ctx, dest, this.samples.resample, ev, t);
+    if (ev.P.engine === 'acid') return playAcid(this.ctx, dest, ev.P, ev.midi[0], ev.v, t, ev.dur, { tempo: ev.tempo, bends: ev.bends ? ev.bends.map((b) => ({ dt: b.dt, midi: b.midi[0] })) : null });
     ev.midi.forEach((m, i) => {
       const at = (list) => (list[i] != null ? list[i] : list[list.length - 1]);
       playSynth(this.ctx, dest, this.noise, ev.P, m, ev.v * (ev.midi.length > 1 ? 0.45 : 1), t, ev.dur, {
@@ -1027,6 +1050,27 @@ function playSynth(ctx, out, noise, P, midi, vel, t, dur, ev) {
   const end = t + Math.max(dur, atk + 0.01);
   amp.gain.setTargetAtTime(0, end, rel / 4);
   for (const o of oscs) { o.start(t); o.stop(end + rel + 0.05); }
+}
+/* the 303: one saw or square, a 24 dB resonant low-pass whose envelope
+   snaps open and decays, a short gate. An accent hits harder, opens the
+   filter further and closes it faster; a slide glides the pitch with the
+   gate held, so the envelope doesn't strike again. One voice at a time. */
+function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
+  const step = stepDur((ev && ev.tempo) || 120), acc = vel >= 0.95 ? P.accent : 0;
+  const o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), amp = ctx.createGain();
+  o.type = P.wave === 'square' ? 'square' : 'sawtooth';
+  o.frequency.setValueAtTime(midiHz(midi + 12 * (P.oct || 0)), t);
+  if (ev && ev.bends) for (const b of ev.bends) o.frequency.setTargetAtTime(midiHz(b.midi + 12 * (P.oct || 0)), t + b.dt, 0.018);
+  const base = expMap(P.cutoff, 70, 4500), peak = Math.min(16000, base * (1 + (P.env * 7 + acc * 6)));
+  const dec = acc > 0 ? 0.05 + (1 - acc) * 0.1 : 0.06 + P.dec * 0.9;
+  for (const f of [f1, f2]) { f.type = 'lowpass'; f.frequency.setValueAtTime(peak, t); f.frequency.setTargetAtTime(base, t + 0.004, dec / 2.5); }
+  f1.Q.value = 0.6; f2.Q.value = 1 + P.res * 19 + acc * 4;
+  const lvl = (P.wave === 'square' ? 0.22 : 0.3) * (0.75 + acc * 0.6) / (1 + P.res * 0.6);
+  const end = t + Math.max(step * 0.5, dur - step * 0.45);
+  amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(lvl, t + 0.003);
+  amp.gain.setTargetAtTime(lvl * 0.7, t + 0.003, 0.25); amp.gain.setTargetAtTime(0, end, 0.006);
+  o.connect(f1); f1.connect(f2); f2.connect(amp); amp.connect(out);
+  o.start(t); o.stop(end + 0.08);
 }
 /* five drum voices; the kit's style runs dusty (dark, soft) to glossy */
 function playDrum(ctx, out, noise, lane, P, vel, t) {
@@ -1118,7 +1162,7 @@ if (typeof module !== "undefined") module.exports = {
   SYNTH_PARAMS, LOCK_PARAMS, OSCS, genSynth, synthTraits, mutateSynth, genKit, kitTraits, mutateKit, genRhythm, rhythmDensity, genMelody, genBassNotes, genProgression, genKey, genTempo,
   FX_TYPES, genFx, LFO_SHAPES, LFO_RATES, genLfo, genName,
   reshapeLane, reshapePattern, noteForHit,
-  CATS, LIVE, PLAN_SECTIONS, MATERIAL_TASKS, TASKS, TASK_LIST, targetKey, buildPlan, materialSettled, swingable, clips, FX_ROLE, DRUM_CARDS, BASS_LADDER, MEL_LO, MEL_HI,
-  toLadder, toDegree, patternCells, genCells, writeCells, progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, unlock, complete, skip, reroll, serialize, deserialize,
+  CATS, LIVE, PLAN_SECTIONS, MATERIAL_TASKS, TASKS, TASK_LIST, targetKey, buildPlan, materialSettled, swingable, clips, DRUM_CARDS,
+  patternCells, writeCells, progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, unlock, complete, skip, reroll, revisit, canRevisit, mutables, defaultAcid, genAcid, genAcidBeat, genAcidLine, playAcid, ACID_KNOBS, BASS_DEGREES, isAccent, blankCells, keySettled, serialize, deserialize,
   stepDur, swingOffset, lfoValue, soundAt, planSong, midiHz, Engine, buildFx, playSynth, playDrum, playSlice, encodeWav, crc32, zipStore,
 };
