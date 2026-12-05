@@ -114,7 +114,7 @@ const SECTION_STEPS = SECTION_BARS * 16;
 const MAX_SECTIONS = 6;
 const SECTION_LETTERS = 'ABCDEF';
 const DRUM_LANES = ['kick', 'snare', 'hat', 'open', 'perc'];
-const HELPER_EVERY = 4;
+const HELPER_EVERY = 4, HELPER_START = 2;
 const RUN_CARDS = 5, RUN_SECS = 90;
 const MAX_FX = 3, MAX_MODS = 2;
 
@@ -157,7 +157,7 @@ function newSong(seed, mode = 'open') {
     master: [], tracks: Object.fromEntries(TRACK_IDS.map((t) => [t, freshTrack(t)])),
     sections: [freshSection('A')], order: ['A'],
     history: [], current: null, lastTask: null,
-    cardsDone: 0, helpers: 0, mode,
+    cardsDone: 0, helpers: HELPER_START, mode,
     run: mode === 'run' ? { total: RUN_CARDS, secs: RUN_SECS } : null,
     profile: { bright: 0.5, dens: 0.5, complex: 0.5, energy: 0.5, n: 0 },
     set: {}, done: false, ended: false, created: 0,
@@ -447,13 +447,13 @@ task({
 });
 task({
   id: 'swing', name: 'Swing', cat: 'song', kinds: ['shape'], ready: (song) => swingable(song), mode: () => 'new',
-  gen(song, card) { card.given = song.swing; },
+  gen(song, card, rng) { card.given = song.swing; card.idea = 52 + Math.floor(rng() * 16); },
   commit(song, card, res) { song.swing = clamp(Math.round(res.draft ?? card.given), 50, 75); },
 });
 task({
   id: 'name', name: 'Name', cat: 'song', kinds: ['make'], ready: (song) => tracksWithMaterial(song).length >= 2, mode: () => 'new',
-  gen(song, card, rng) { card.given = genName(rng); },
-  commit(song, card, res) { song.name = String(res.draft || card.given).trim().slice(0, 40) || card.given; },
+  gen(song, card, rng) { card.given = song.name || ''; card.idea = genName(rng); },
+  commit(song, card, res) { song.name = String(res.draft ?? card.given).trim().slice(0, 40); },
 });
 
 /* ---------- sound ---------- */
@@ -463,7 +463,7 @@ const DRUM_CARDS = { kick: [0], snare: [1], hats: [2, 3], perc: [4] };
 for (const [id, lanes] of Object.entries(DRUM_CARDS)) task({
   id, name: id[0].toUpperCase() + id.slice(1), cat: 'sound', kinds: ['shape'], lanes, ready: () => true,
   mode: (song) => (song.set[id] ? 'reshape' : 'new'),
-  gen(song, card, rng) { const kit = song.tracks.drums.sound, fresh = genKit(rng); card.given = lanes.map((l) => clone(card.mode === 'new' ? fresh.voices[l] : kit.voices[l])); },
+  gen(song, card, rng) { const kit = song.tracks.drums.sound, fresh = genKit(rng); card.given = lanes.map((l) => clone(kit.voices[l])); card.idea = lanes.map((l) => clone(fresh.voices[l])); },
   commit(song, card, res) {
     const d = res.draft || card.given, kit = song.tracks.drums.sound;
     lanes.forEach((l, i) => { kit.voices[l] = clone(d[i]); });
@@ -478,12 +478,12 @@ task({
   gen(song, card, rng) {
     const role = card.target.track;
     card.options = offer(rng, song, (r) => { const s = genSynth(r, role); return { sound: s, traits: synthTraits(s) }; }, 4);
-    card.given = clone(card.mode === 'reshape' ? song.tracks[role].sound : card.options[0].sound);
-    card.preset = card.mode === 'reshape' ? -1 : 0;
+    card.given = clone(song.tracks[role].sound); card.idea = clone(card.options[0].sound);
+    card.preset = -1;
   },
   commit(song, card, res) { const s = clone(res.draft || card.given); s.chosen = true; song.tracks[card.target.track].sound = s; learn(song, synthTraits(s)); },
 });
-/* effects fit the track's role; the last option is the wild one */
+/* effects fit the track's role, plus one from outside it */
 const FX_ROLE = {
   drums: ['crush', 'drive', 'reverb', 'filter'], bass: ['drive', 'crush', 'filter', 'chorus'],
   chords: ['reverb', 'chorus', 'delay', 'echo', 'filter', 'thin'], lead: ['delay', 'echo', 'reverb', 'chorus', 'drive', 'thin'],
@@ -520,9 +520,9 @@ task({
   kind: (rng, mode) => (mode === 'reshape' ? 'shape' : chance(rng, 0.4) ? 'make' : 'shape'),
   gen(song, card, rng) {
     const p = lanesOrNull(song, card.target);
-    if (p) { card.given = clone(p.lanes); return; }
-    const len = pick(rng, [16, 16, 32]);
-    card.given = card.kind === 'make' ? DRUM_LANES.map(() => Array(len).fill(null)) : genRhythm(rng, 'drums', len, lerp(rng(), song.profile.dens, 0.4)).lanes;
+    const len = p ? p.len : pick(rng, [16, 16, 32]);
+    card.given = p ? clone(p.lanes) : DRUM_LANES.map(() => Array(len).fill(null));
+    card.idea = genRhythm(rng, 'drums', len, lerp(rng(), song.profile.dens, 0.4)).lanes;
   },
   commit(song, card, res) { const lanes = clone(res.draft || card.given); writeLanes(song, card.target, lanes); learn(song, { dens: rhythmDensity(lanes) }); },
 });
@@ -533,8 +533,8 @@ task({
   kind: (rng, mode) => (mode === 'reshape' ? 'shape' : chance(rng, 0.35) ? 'make' : 'shape'),
   gen(song, card, rng) {
     const p = lanesOrNull(song, card.target);
-    if (p && !p.given) { card.given = clone(p.lanes); return; }
-    card.given = card.kind === 'make' ? [Array(16).fill(null)] : [genPitchedLane(rng, 16, 0.2 + rng() * 0.7, 'chords')];
+    card.given = p ? clone(p.lanes) : [Array(16).fill(null)];
+    card.idea = [genPitchedLane(rng, card.given[0].length, 0.2 + rng() * 0.7, 'chords')];
   },
   commit(song, card, res) { writeLanes(song, card.target, clone(res.draft || card.given), [{ c: 0 }]); },
 });
@@ -544,17 +544,17 @@ task({
   mode: (song, t) => (patternOf(song, t.track, t.section).fill ? 'reshape' : 'new'),
   gen(song, card, rng) {
     const p = patternOf(song, card.target.track, card.target.section);
-    if (p.fill) { card.given = clone(p.fill); return; }
-    const last = p.lanes.map((l) => l.slice(l.length - 16));
+    const last = p.lanes.map((l) => clone(l.slice(l.length - 16)));
     const busy = genRhythm(rng, 'drums', 16, 0.75 + rng() * 0.25).lanes;
-    card.given = last.map((l, k) => l.map((s, i) => (i >= 8 && chance(rng, 0.7) ? busy[k][i] : clone(s))));
+    card.given = p.fill ? clone(p.fill) : last; // the last bar as it is: no fill yet
+    card.idea = last.map((l, k) => l.map((s, i) => (i >= 8 && chance(rng, 0.7) ? busy[k][i] : clone(s))));
   },
   commit(song, card, res) { patternOf(song, card.target.track, card.target.section).fill = clone(res.draft || card.given); },
 });
 task({
   id: 'accents', name: 'Accents', cat: 'rhythm', kinds: ['shape'], ready: (song, t) => anySection(song, t.track, hasPattern),
   resolve: (song, t, rng) => resolveSection(song, t, rng, hasPattern), mode: () => 'reshape',
-  gen(song, card) { card.given = patternOf(song, card.target.track, card.target.section).lanes.map((l) => l.map((s) => (isHit(s) ? s.v : null))); },
+  gen(song, card, rng) { card.given = patternOf(song, card.target.track, card.target.section).lanes.map((l) => l.map((s) => (isHit(s) ? s.v : null))); card.idea = card.given.map((l) => l.map((v, i) => (v == null ? null : clamp((i % 4 === 0 ? 0.75 : 0.35) + rng() * 0.3, 0.05, 1)))); },
   commit(song, card, res) {
     const vs = res.draft || card.given, p = patternOf(song, card.target.track, card.target.section);
     p.lanes.forEach((l, k) => l.forEach((s, i) => { if (isHit(s) && vs[k] && vs[k][i] != null) s.v = clamp(vs[k][i], 0.05, 1); }));
@@ -568,7 +568,7 @@ task({
   gen(song, card, rng) {
     const cur = section(song, card.target.section).chords;
     if (card.kind === 'pick') card.options = offer(rng, song, (r) => genProgression(r, song), 4);
-    else card.given = cur ? clone(cur) : genProgression(rng, song).chords;
+    else { card.given = cur ? clone(cur) : [clone(DEFAULT_CHORD)]; card.idea = genProgression(rng, song).chords; }
   },
   commit(song, card, res) {
     const s = section(song, card.target.section);
@@ -627,9 +627,8 @@ for (const [id, name] of [['bassline', 'Bassline'], ['melody', 'Melody']]) task(
   kind: (rng, mode) => (mode === 'reshape' ? 'shape' : chance(rng, 0.3) ? 'make' : 'shape'),
   gen(song, card, rng) {
     const t = card.target, p = lanesOrNull(song, t);
-    if (p) { card.given = patternCells(song, t.track, section(song, t.section), p); return; } // what's there stays as it is
-    card.flat = card.kind === 'shape' && chance(rng, 0.45); // sometimes only a rhythm is given
-    card.given = card.kind === 'make' ? Array(16).fill(null) : genCells(rng, t.track, 16, lerp(rng(), song.profile.dens, 0.3), card.flat);
+    card.given = p ? patternCells(song, t.track, section(song, t.section), p) : Array(16).fill(null); // what's there stays as it is
+    card.idea = genCells(rng, t.track, card.given.length, lerp(rng(), song.profile.dens, 0.3), false);
   },
   commit(song, card, res) { writeCells(song, card.target, clone(res.draft || card.given)); },
 });
@@ -637,7 +636,10 @@ const twoHits = (p) => patternHits(p) >= 2;
 task({
   id: 'ties', name: 'Ties', cat: 'pitch', kinds: ['shape'], ready: (song, t) => anySection(song, t.track, twoHits),
   resolve: (song, t, rng) => resolveSection(song, t, rng, twoHits), mode: () => 'reshape',
-  gen(song, card) { card.given = patternOf(song, card.target.track, card.target.section).lanes[0].map((s) => (isHit(s) ? (s.slide ? 2 : s.tie ? 1 : 0) : null)); },
+  gen(song, card, rng) {
+    card.given = patternOf(song, card.target.track, card.target.section).lanes[0].map((s) => (isHit(s) ? (s.slide ? 2 : s.tie ? 1 : 0) : null));
+    let first = true; card.idea = card.given.map((v) => { if (v == null) return null; if (first) { first = false; return 0; } const r = rng(); return r < 0.5 ? 0 : r < 0.78 ? 1 : 2; });
+  },
   commit(song, card, res) {
     const d = res.draft || card.given, l = patternOf(song, card.target.track, card.target.section).lanes[0];
     l.forEach((s, i) => { if (!isHit(s) || d[i] == null) return; delete s.tie; delete s.slide; if (d[i] === 1) s.tie = true; if (d[i] === 2) s.slide = true; });
@@ -653,29 +655,36 @@ task({
   mode: (song, t) => (section(song, t.section).alt ? 'reshape' : 'new'),
   gen(song, card, rng) {
     const s = section(song, card.target.section), live = LIVE.filter((t) => hasPattern(s.patterns[t]));
-    if (s.alt) { card.given = { mutes: Object.assign({}, s.alt.mutes) }; return; }
+    card.given = { mutes: s.alt ? Object.assign({}, s.alt.mutes) : {} }; // nothing muted: no variation yet
     const mutes = {}; for (const t of live) if (chance(rng, 0.4)) mutes[t] = true;
     if (!Object.keys(mutes).length) mutes[pick(rng, live)] = true;
     if (Object.keys(mutes).length === live.length) delete mutes[pick(rng, live)];
-    card.given = { mutes };
+    card.idea = { mutes };
   },
   commit(song, card, res) {
     const d = res.draft || card.given, s = section(song, card.target.section);
     const mutes = Object.fromEntries(Object.entries(d.mutes || {}).filter(([, v]) => v));
     s.alt = Object.keys(mutes).length ? { mutes } : null;
-    if (s.alt && !song.set.order && !song.order.includes(s.id + "'")) song.order.splice(song.order.indexOf(s.id), 0, s.id + "'");
+    // clips join the order as they are made, so a variation comes after what it was made from
+    const id = s.id + "'";
+    if (!s.alt) song.order = song.order.filter((x) => x !== id);
+    else if (!song.set.order && !song.order.includes(id)) song.order.push(id);
   },
 });
 task({
-  id: 'order', name: 'Order', cat: 'structure', kinds: ['make'], ready: (song) => clips(song).length >= 4 && song.plan.every((p) => p.task !== 'variation' || p.state !== 'todo'), mode: () => 'new',
-  gen(song, card) { card.given = song.order.slice(); },
+  id: 'order', name: 'Order', cat: 'structure', kinds: ['make'], ready: (song) => clips(song).length >= 2 && song.plan.every((p) => !p.target.section || p.state !== 'todo'), mode: () => 'new',
+  gen(song, card, rng) {
+    card.given = song.order.slice(); // the clips in the sequence they were made
+    const ids = clips(song), n = 6 + Math.floor(rng() * 5); card.idea = [];
+    for (let i = 0; i < n; i++) card.idea.push(pick(rng, ids));
+  },
   commit(song, card, res) { const ok = clips(song), o = (res.draft || card.given).filter((id) => ok.includes(id)); if (o.length) song.order = o; setDone(song, 'order'); },
 });
 
 /* ---------- movement and mix ---------- */
 task({
   id: 'lfo', name: 'LFO', cat: 'movement', kinds: ['make'], ready: (song, t) => trackHasMaterial(song, t.track), mode: () => 'new',
-  gen(song, card, rng) { card.given = genLfo(rng, song.tracks[card.target.track]); },
+  gen(song, card, rng) { card.idea = genLfo(rng, song.tracks[card.target.track]); card.given = Object.assign(clone(card.idea), { depth: 0 }); },
   commit(song, card, res) {
     const tr = song.tracks[card.target.track], m = clone(res.draft || card.given);
     const at = tr.mods.findIndex((x) => x.param === m.param);
@@ -690,6 +699,7 @@ task({
     card.param = pick(rng, LOCK_PARAMS[tr.sound.engine]); card.lane = 0;
     // one value per step that has a note; steps without one are false (a value that survives saving)
     card.given = p.lanes[0].map((s) => (isHit(s) ? (s.locks && s.locks[card.param] != null ? s.locks[card.param] : null) : false));
+    card.idea = card.given.map((v) => (v === false ? false : chance(rng, 0.6) ? Math.round(rng() * 100) / 100 : v));
   },
   commit(song, card, res) {
     const d = res.draft || card.given, l = patternOf(song, card.target.track, card.target.section).lanes[card.lane];
@@ -698,7 +708,10 @@ task({
 });
 task({
   id: 'levels', name: 'Levels', cat: 'mix', kinds: ['shape'], ready: (song) => tracksWithMaterial(song).length >= 2, mode: () => 'new',
-  gen(song, card) { card.given = Object.fromEntries(LIVE.map((t) => [t, { level: song.tracks[t].level, pan: song.tracks[t].pan }])); },
+  gen(song, card, rng) {
+    card.given = Object.fromEntries(LIVE.map((t) => [t, { level: song.tracks[t].level, pan: song.tracks[t].pan }]));
+    card.idea = Object.fromEntries(LIVE.map((t) => [t, { level: Math.round((0.55 + rng() * 0.4) * 100) / 100, pan: t === 'drums' || t === 'bass' ? 0 : Math.round((rng() * 1.2 - 0.6) * 100) / 100 }]));
+  },
   commit(song, card, res) { const d = res.draft || card.given; for (const t of LIVE) if (d[t]) { song.tracks[t].level = clamp(d[t].level, 0, 1); song.tracks[t].pan = clamp(d[t].pan, -1, 1); } },
 });
 
@@ -748,10 +761,15 @@ function deal(song, exclude) {
   return card;
 }
 function generate(song, card) {
-  for (const k of ['given', 'options', 'flat', 'preset', 'param', 'lane']) delete card[k];
+  for (const k of ['given', 'idea', 'options', 'flat', 'preset', 'param', 'lane']) delete card[k];
   TASKS[card.task].gen(song, card, rngFrom(card.seed));
 }
-const defaultResult = (card) => (card.given !== undefined ? {} : { pick: 0 });
+/* a card opens on the song as it is. Its idea is generated material the
+   player can ask for with a Reroll; defaultResult takes it (or the first
+   option), for runs and tests that play a song through. */
+const defaultResult = (card) => (card.idea !== undefined ? { draft: clone(card.idea) } : { pick: 0 });
+/* has the player changed anything? Done on an untouched card is a skip. */
+const touched = (card, res) => !!res && (res.pick != null || res.tap != null || (res.draft != null && JSON.stringify(res.draft) !== JSON.stringify(card.given)));
 /* when A's parts are settled, B and C open as copies of it to be reshaped */
 function unlock(song) {
   if (song.sections.length > 1 || !materialSettled(song, 'A')) return;
@@ -761,7 +779,7 @@ function unlock(song) {
     for (const t of TRACK_IDS) if (s.patterns[t]) s.patterns[t].fill = null;
     song.sections.push(s);
   }
-  if (!song.set.order) song.order = clips(song);
+  if (!song.set.order) for (const id of PLAN_SECTIONS.slice(1)) if (!song.order.includes(id)) song.order.push(id);
 }
 function settle(song, state, entry) {
   const card = song.current;
@@ -777,30 +795,26 @@ function settle(song, state, entry) {
 function complete(song, res) {
   const card = song.current;
   if (!card) return null;
-  res = res || card.result || defaultResult(card);
+  res = res || card.result || {};
+  if (!touched(card, res)) return skip(song); // nothing changed: the player is happy with it as it is
   TASKS[card.task].commit(song, card, res);
   song.cardsDone++;
   if (song.cardsDone % HELPER_EVERY === 0) song.helpers++;
   return settle(song, 'done');
 }
-/* skip: always free. The song stays as it is and the point is settled. */
+/* skip: the song stays as it is and the point is settled */
 function skip(song) { return song.current ? settle(song, 'skipped', { skipped: true }) : null; }
-/* helpers belong to one song. Pass: not now; the card comes back later. */
-function pass(song) {
-  if (!song.current || song.helpers < 1) return null;
-  song.helpers--;
-  const c = song.current;
-  song.history.push({ task: c.task, cat: TASKS[c.task].cat, target: clone(c.target), kind: c.kind, mode: c.mode, passed: true });
-  song.current = null;
-  return deal(song, c.point);
-}
+/* the helper, kept in the song: Reroll spends one to have the card generate
+   something (new options to choose from, or new material in the draft) */
 function reroll(song) {
-  if (!song.current || song.helpers < 1) return null;
+  const card = song.current;
+  if (!card || song.helpers < 1) return null;
   song.helpers--;
-  song.current.seed = nextSeed(song);
-  delete song.current.result; delete song.current.draft;
-  generate(song, song.current);
-  return song.current;
+  card.seed = nextSeed(song);
+  delete card.result; delete card.draft;
+  generate(song, card);
+  if (card.idea !== undefined) { card.draft = clone(card.idea); card.result = { draft: card.draft }; if (card.task === 'sound') card.preset = 0; }
+  return card;
 }
 
 /* ---------- saving ---------- */
@@ -1098,13 +1112,13 @@ function zipStore(files) {
 if (typeof module !== "undefined") module.exports = {
   clamp, lerp, clone, mulberry, nextSeed, rngFrom, weighted,
   NOTE_NAMES, SCALES, SCALE_NAMES, SCALE_BRIGHT, SHAPES, SHAPE_LABEL, ROMAN, degreeMidi, chordDegrees, chordMidi, chordAt, noteMidi, chordName, DEFAULT_CHORD,
-  TRACK_IDS, PITCHED, TRACK_NAMES, TRACK_BASE, SECTION_BARS, SECTION_STEPS, MAX_SECTIONS, DRUM_LANES, HELPER_EVERY, RUN_CARDS, RUN_SECS, MAX_FX, MAX_MODS,
+  TRACK_IDS, PITCHED, TRACK_NAMES, TRACK_BASE, SECTION_BARS, SECTION_STEPS, MAX_SECTIONS, DRUM_LANES, HELPER_EVERY, HELPER_START, RUN_CARDS, RUN_SECS, MAX_FX, MAX_MODS,
   isHit, freshPattern, patternHits, hasPattern, defaultSynth, defaultKit, defaultSampler, freshTrack, freshSection, newSong, section, patternOf,
   trackHasMaterial, tracksWithMaterial, sectionHasMaterial, TRAITS, learn, offer, genPitchedLane,
   SYNTH_PARAMS, LOCK_PARAMS, OSCS, genSynth, synthTraits, mutateSynth, genKit, kitTraits, mutateKit, genRhythm, rhythmDensity, genMelody, genBassNotes, genProgression, genKey, genTempo,
   FX_TYPES, genFx, LFO_SHAPES, LFO_RATES, genLfo, genName,
   reshapeLane, reshapePattern, noteForHit,
   CATS, LIVE, PLAN_SECTIONS, MATERIAL_TASKS, TASKS, TASK_LIST, targetKey, buildPlan, materialSettled, swingable, clips, FX_ROLE, DRUM_CARDS, BASS_LADDER, MEL_LO, MEL_HI,
-  toLadder, toDegree, patternCells, genCells, writeCells, progress, readyPoints, pointWeight, deal, generate, defaultResult, unlock, complete, skip, pass, reroll, serialize, deserialize,
+  toLadder, toDegree, patternCells, genCells, writeCells, progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, unlock, complete, skip, reroll, serialize, deserialize,
   stepDur, swingOffset, lfoValue, soundAt, planSong, midiHz, Engine, buildFx, playSynth, playDrum, playSlice, encodeWav, crc32, zipStore,
 };

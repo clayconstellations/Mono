@@ -1,6 +1,6 @@
 # Mono — Handoff Brief
 
-> **Revision (after the first playtest).** Mono is a track starter, not a way to finish a song. A fixed plan of about forty points is dealt in random order, each once: tempo, key, swing, the sounds, then a beat, chords, bassline, melody, variation and fill for each of sections A, B and C, a few effects and modulation cards, levels, order and name. Every card can be skipped. A variation is the section with tracks muted. Resample, the keep-one-of-two card and returning to settled parts are shelved. Where the text below disagrees, this note and `CLAUDE.md` win.
+> **Revision (after the first playtest).** Mono is a track starter, not a way to finish a song. A fixed plan of about forty points is dealt in random order, each once: tempo, key, swing, the sounds, then a beat, chords, bassline, melody, variation and fill for each of sections A, B and C, a few effects and modulation cards, levels, order and name. Every card opens on the song as it is, so Done on an untouched card leaves that part alone. Reroll is the one helper and the one way to have a card generate; there is no Pass and no die slider. A variation is the section with tracks muted. Resample, the keep-one-of-two card and returning to settled parts are shelved. Where the text below disagrees, this note and `CLAUDE.md` win.
 
 Dec 4, 2026 · Andrew Huang
 

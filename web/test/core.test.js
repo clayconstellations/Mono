@@ -12,7 +12,7 @@ function playThrough(seed, cards = 999, mode = 'open', onCard) {
     if (!card) break;
     dealt.push(card);
     if (onCard) onCard(song, card);
-    C.complete(song);
+    C.complete(song, C.defaultResult(card));
     if (song.ended) break;
   }
   return { song, dealt };
@@ -28,7 +28,7 @@ test('the plan is a fixed set of points, each dealt exactly once', () => {
     const { song, dealt } = playThrough(seed);
     assert.equal(song.plan.length, 40);
     // what is left can't run (no off-beat 16ths to swing, no beat to fill), so the song is done
-    const left = song.plan.filter((p) => p.state !== 'done');
+    const left = song.plan.filter((p) => p.state === 'todo');
     assert.ok(left.every((p) => !C.TASKS[p.task].ready(song, p.target)), `seed ${seed} ${left.map((p) => p.task)}`);
     assert.equal(new Set(dealt.map((c) => c.point)).size, dealt.length);
     assert.equal(dealt.length, 40 - left.length);
@@ -76,7 +76,7 @@ test('B and C open as copies of A once A is settled', () => {
   });
   assert.equal(song.sections.length, 3);
   const s2 = C.newSong(9);
-  for (const [task, track] of [['beat', 'drums'], ['chords', 'chords'], ['comp', 'chords'], ['bassline', 'bass']]) { dealCard(s2, task, { track, section: 'A' }, { kind: task === 'chords' ? 'pick' : 'shape' }); C.complete(s2); assert.equal(s2.sections.length, 1); }
+  for (const [task, track] of [['beat', 'drums'], ['chords', 'chords'], ['comp', 'chords'], ['bassline', 'bass']]) { dealCard(s2, task, { track, section: 'A' }, { kind: task === 'chords' ? 'pick' : 'shape' }); C.complete(s2, C.defaultResult(s2.current)); assert.equal(s2.sections.length, 1); }
   dealCard(s2, 'melody', { track: 'lead', section: 'A' }); C.skip(s2);
   assert.equal(s2.sections.length, 3);
   assert.ok(C.hasPattern(s2.sections[0].patterns.bass));
@@ -91,8 +91,19 @@ test('skip is free, changes nothing and settles the point', () => {
   C.skip(song);
   assert.deepEqual({ tracks: song.tracks, sections: song.sections, tempo: song.tempo, key: song.key }, before);
   assert.equal(song.plan[card.point].state, 'skipped');
-  assert.equal(song.helpers, 0); assert.equal(song.cardsDone, 0);
+  assert.equal(song.helpers, C.HELPER_START); assert.equal(song.cardsDone, 0);
   assert.equal(song.history[0].skipped, true);
+  // Done on a card nothing was changed on is the same thing: every card opens on the song as it is
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = C.newSong(seed);
+    for (let i = 0; i < 60 && !s.ended; i++) {
+      const c = C.deal(s); if (!c) break;
+      const was = C.serialize({ tracks: s.tracks, sections: s.sections, tempo: s.tempo, key: s.key, swing: s.swing, order: s.order, name: s.name });
+      if (i % 2) { C.complete(s, c.given !== undefined ? { draft: C.clone(c.given) } : {}); assert.equal(s.history[s.history.length - 1].skipped, true, c.task);
+        assert.equal(C.serialize({ tracks: s.tracks, sections: s.sections.slice(0, 1).concat(s.sections.slice(1, JSON.parse(was).sections.length)), tempo: s.tempo, key: s.key, swing: s.swing, order: s.order.filter((x) => JSON.parse(was).order.includes(x)), name: s.name }), was, c.task); }
+      else C.complete(s, C.defaultResult(c));
+    }
+  }
   // skipping everything still ends the song
   let n = 1; while (C.deal(song)) { C.skip(song); n++; assert.ok(n < 60); }
   assert.equal(song.done, true);
@@ -216,8 +227,8 @@ test('the roll writes timing and pitch together; deleting a note deletes its pit
   // round trip, then delete the middle note
   song.plan.find((x) => x.task === 'bassline' && x.target.section === 'A').state = 'todo';
   const again = dealCard(song, 'bassline', { track: 'bass', section: 'A' });
-  again.given[4] = null;
-  C.complete(song);
+  const d2 = C.clone(again.given); d2[4] = null;
+  C.complete(song, { draft: d2 });
   p = C.patternOf(song, 'bass', 'A');
   assert.deepEqual(p.notes, [{ c: 0, o: 0 }, { c: 0, o: 1 }]);
 });
@@ -284,8 +295,9 @@ test('each drum has its own sound card; a track gets one sound card', () => {
   const s = C.newSong(2), kit = C.clone(s.tracks.drums.sound);
   const card = dealCard(s, 'hats', { track: 'drums' });
   assert.equal(card.given.length, 2);
-  card.given[0].tone = 0.11; card.given[1].decay = 0.93;
-  C.complete(s);
+  assert.deepEqual(card.given, [kit.voices[2], kit.voices[3]]); // it opens on the kit as it is
+  const d = C.clone(card.given); d[0].tone = 0.11; d[1].decay = 0.93;
+  C.complete(s, { draft: d });
   assert.equal(s.tracks.drums.sound.voices[2].tone, 0.11);
   assert.equal(s.tracks.drums.sound.voices[3].decay, 0.93);
   assert.deepEqual(s.tracks.drums.sound.voices[0], kit.voices[0]); // the kick is untouched
@@ -298,8 +310,8 @@ test('locks are offered only on steps that have notes', () => {
   song.plan.find((x) => x.task === 'locks').target.track = 'bass';
   const card = dealCard(song, 'locks', { track: 'bass', section: 'A' });
   assert.deepEqual(card.given.map((v, i) => (v === false ? null : i)).filter((v) => v != null), [0, 5]);
-  card.given[5] = 0.7;
-  C.complete(song);
+  const d = card.given.slice(); d[5] = 0.7;
+  C.complete(song, { draft: d });
   assert.deepEqual(p.lanes[0][5].locks, { [card.param]: 0.7 });
   assert.equal(p.lanes[0][0].locks, undefined);
 });
@@ -312,9 +324,10 @@ test('a variation mutes, deletes nothing, and becomes a clip', () => {
   song.current = { task: 'variation', target: { section: 'A' }, point: -1, mode: 'new', kind: 'make', seed: 3 };
   song.plan.filter((p) => p.target.section === 'A').forEach((p) => { if (C.MATERIAL_TASKS.includes(p.task)) p.state = 'done'; });
   C.generate(song, song.current);
-  song.current.given = { mutes: { drums: true } };
-  C.complete(song);
+  assert.deepEqual(song.current.given, { mutes: {} }); // it opens with nothing muted
+  C.complete(song, { draft: { mutes: { drums: true } } });
   assert.deepEqual(s.patterns, before);
+  assert.deepEqual(song.order.slice(0, 2), ['A', "A'"]); // after the section it was made from
   assert.deepEqual(s.alt, { mutes: { drums: true } });
   assert.ok(C.clips(song).includes("A'"));
   const full = C.planSong(song, { sections: ['A'] }).events, alt = C.planSong(song, { sections: ["A'"] }).events;
@@ -336,23 +349,41 @@ test('order arrives after the variations and takes clips freely, duplicates incl
   assert.deepEqual(song.order, ['A', 'A', 'B', 'A', 'C', 'C']);
 });
 
-test('helpers are earned on schedule and stay with their song', () => {
+test('rerolls are earned on schedule, stay with their song, and are the one way to have a card generate', () => {
   const a = C.newSong(10), b = C.newSong(11);
-  for (let i = 1; i <= 12; i++) { C.deal(a); C.complete(a); assert.equal(a.helpers, Math.floor(i / C.HELPER_EVERY)); }
-  assert.equal(b.helpers, 0);
-  const before = a.helpers, card = C.deal(a), passed = C.pass(a);
-  assert.ok(passed);
-  assert.notEqual(passed.point, card.point);
-  assert.notEqual(passed.task, card.task);
-  assert.equal(a.plan[card.point].state, 'todo'); // a passed card comes back later
-  assert.equal(a.helpers, before - 1);
-  const seed = a.current.seed;
-  C.reroll(a);
-  assert.equal(a.helpers, before - 2);
-  assert.notEqual(a.current.seed, seed);
-  C.deal(b);
-  assert.equal(C.pass(b), null); assert.equal(C.reroll(b), null);
-  assert.equal(C.newSong(10).helpers, 0);
+  for (let i = 1; i <= 12; i++) { const c = C.deal(a); C.complete(a, C.defaultResult(c)); assert.equal(a.helpers, C.HELPER_START + Math.floor(a.cardsDone / C.HELPER_EVERY)); }
+  assert.equal(b.helpers, C.HELPER_START);
+  assert.equal(C.pass, undefined); // no Pass
+  const s = C.newSong(3);
+  const card = dealCard(s, 'melody', { track: 'lead', section: 'A' });
+  assert.ok(card.given.every((c) => c === null)); // an empty track opens empty
+  s.current = card; const seed = card.seed;
+  assert.ok(C.reroll(s));
+  assert.equal(s.helpers, C.HELPER_START - 1);
+  assert.notEqual(s.current.seed, seed);
+  assert.ok(s.current.draft.some(C.isHit)); // the reroll wrote a melody into the draft
+  assert.ok(C.touched(s.current, s.current.result));
+  const pickCard = dealCard(s, 'tempo', {});
+  const opts = C.clone(pickCard.options);
+  C.reroll(s);
+  assert.notDeepEqual(s.current.options, opts); // on a choice card: new options
+  assert.equal(s.helpers, C.HELPER_START - 2);
+  assert.equal(C.reroll(s), null);
+  // every card with a draft has an idea to reroll into
+  for (let seed2 = 1; seed2 <= 8; seed2++) for (const c of playThrough(seed2).dealt) assert.ok(c.idea !== undefined || c.options, c.task);
+});
+
+test('clips join the order as they are made, and Order opens on that sequence', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { song, dealt } = playThrough(seed, 999, 'open', (s, card) => {
+      if (card.task !== 'order') return;
+      assert.deepEqual(card.given, s.order);
+      for (const id of ['A', 'B', 'C']) if (s.order.includes(id + "'")) assert.ok(s.order.indexOf(id + "'") > s.order.indexOf(id), s.order.join(' '));
+      assert.deepEqual(s.order.slice(0, 3), ['A', 'B', 'C']);
+      assert.ok(s.plan.every((p) => !p.target.section || p.state !== 'todo')); // every section is settled first
+    });
+    assert.ok(dealt.length && song.order.length);
+  }
 });
 
 test('save and reload round-trips a song mid-card', () => {

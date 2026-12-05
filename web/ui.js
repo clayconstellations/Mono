@@ -143,63 +143,17 @@
     parent.appendChild(b);
     return b;
   }
-  /* the die: drag right for a stronger roll, previewed live, released to keep.
-     Every move restores the draft from before the drag and re-rolls with the
-     same seeded draws at the new strength, so the change grows and shrinks
-     with the drag; back at 0 nothing changed. */
-  function dieSlider(parent, onRoll) {
-    const track = h('div', 'dicetrack', '<div class="fill"></div><div class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>');
-    track.tabIndex = 0; track.setAttribute('role', 'slider'); track.setAttribute('aria-label', 'Randomize');
-    const fill = track.firstChild, die = track.lastChild;
-    const dieW = () => die.offsetWidth || 37;
-    const place = (s) => { const travel = Math.max(0, track.clientWidth - dieW()); die.style.left = (s * travel) + 'px'; die.style.transform = `rotate(${s * 450}deg)`; fill.style.width = (s > 0 ? s * travel + dieW() / 2 : 0) + 'px'; };
-    let hold = null;
-    const strengthAt = (x) => { const r = track.getBoundingClientRect(); return clamp((x - r.left - dieW() / 2) / Math.max(1, track.clientWidth - dieW()), 0, 1); };
-    const roll = (s) => {
-      const card = song.current; if (!card || !hold) return;
-      card.draft = clone(hold.pre);
-      if (s > 0.01) onRoll(s, mulberry(hold.seed));
-      refreshTool(); changed(false);
-    };
-    track.addEventListener('pointerdown', (e) => {
-      if (!song.current) return;
-      try { track.setPointerCapture(e.pointerId); } catch (_) {}
-      track.classList.add('dragging');
-      hold = { id: e.pointerId, pre: clone(song.current.draft), seed: (Math.random() * 0x7fffffff) | 0, s: 0 };
-      hold.s = strengthAt(e.clientX); place(hold.s); roll(hold.s);
-    });
-    track.addEventListener('pointermove', (e) => {
-      if (!hold || hold.id !== e.pointerId) return;
-      const s = strengthAt(e.clientX);
-      if (Math.abs(s - hold.s) < 0.015) return;
-      hold.s = s; place(s); roll(s);
-    });
-    const end = (e) => {
-      if (!hold || hold.id !== e.pointerId) return;
-      if (e.type === 'pointercancel') roll(0);
-      hold = null; track.classList.remove('dragging'); place(0); changed(true);
-    };
-    track.addEventListener('pointerup', end); track.addEventListener('pointercancel', end);
-    track.addEventListener('keydown', (e) => {
-      if (!/^[1-9]$/.test(e.key) || !song.current) return;
-      hold = { pre: clone(song.current.draft), seed: (Math.random() * 0x7fffffff) | 0 }; roll(+e.key / 10); hold = null; changed(true);
-    });
-    parent.appendChild(track); requestAnimationFrame(() => place(0));
-    return track;
-  }
-
   /* ==========================================================================
      Card tools: each card's screen offers only the one thing it writes.
      A tool builds into `root` from card.draft / card.result and calls
-     changed() after every edit; `roll` (if given) is the die's roll.
+     changed() after every edit. A card opens on the song as it is; generated
+     material only ever comes from core, through a Reroll.
      ========================================================================== */
   const meters = (vals) => `<span class="meters">${vals.map((v) => `<i style="height:${4 + 14 * clamp(v, 0, 1)}px"></i>`).join('')}</span>`;
-  const WILD = '<span class="wild" aria-hidden="true"><i></i><i></i><i></i></span>'; // the wild option: a small die face
   const pickTool = (labels, opts = {}) => (card, root) => {
     const grid = h('div', 'opts');
     card.options.forEach((o, i) => {
       const b = cap(grid, labels(o, i, card), () => { card.result = { pick: i }; for (const x of grid.children) x.classList.toggle('lit', x === b); changed(true); }, { cls: 'opt', lit: card.result && card.result.pick === i });
-      if (o.wild) b.insertAdjacentHTML('beforeend', WILD);
     });
     root.appendChild(grid);
     if (opts.foot) root.appendChild(opts.foot(card));
@@ -224,7 +178,6 @@
         row.appendChild(g); root.appendChild(row);
       });
     },
-    roll(card, s, rng) { card.draft.forEach((v) => { for (const [key] of DRUM_KNOBS) if (rng() < 0.7) v[key] = clamp(v[key] + (rng() * 2 - 1) * s * 0.8, 0, 1); }); autoAudition('drums', DRUM_CARDS[id][0]); },
   };
 
   /* ---------- synth sound: four starting points and the full synth ---------- */
@@ -239,7 +192,6 @@
       const pre = h('div', 'keys');
       card.options.forEach((o, i) => {
         const b = cap(pre, oscIcon(o.sound.osc, 22), () => { card.draft = clone(o.sound); card.preset = i; refreshTool(); changed(true); autoAudition(track); }, { lit: card.preset === i, label: 'Starting point ' + (i + 1) });
-        if (o.wild) b.insertAdjacentHTML('beforeend', WILD);
       });
       const pad = cap(pre, padIcon, () => {}, { cls: 'pad', label: 'Hear it' });
       pad.addEventListener('pointerdown', () => auditionSynth(track, true));
@@ -254,7 +206,6 @@
       for (const [k, label, sp = {}] of DESIGN_KNOBS) knob(g, { label, value: card.draft[k], min: sp.min ?? 0, max: sp.max ?? 1, step: sp.step, fmt: sp.fmt, onInput: (v) => { card.draft[k] = v; touch(); changed(false); autoAudition(track); }, onEnd: () => changed(true) });
       root.appendChild(g);
     },
-    roll(card, s, rng) { card.draft = s > 0.92 ? genSynth(rng, card.target.track) : mutateSynth(rng, card.draft, s); card.preset = -1; autoAudition(card.target.track); },
   };
 
   /* ---------- effect: choose one that fits the track, then set it ---------- */
@@ -263,7 +214,6 @@
       const grid = h('div', 'opts short');
       card.options.forEach((o) => {
         const b = cap(grid, FX_NAMES[o.type], () => { card.draft = clone(o); refreshTool(); changed(true); }, { cls: 'opt', lit: !!card.draft && card.draft.type === o.type });
-        if (o.wild) b.insertAdjacentHTML('beforeend', WILD);
       });
       root.appendChild(grid);
       const g = h('div', 'knobgrid fxknobs'); g.style.setProperty('--cols', 3);
@@ -273,7 +223,6 @@
       }
       root.appendChild(g);
     },
-    roll(card, s, rng) { if (card.draft) for (const k of ['a', 'b', 'mix']) card.draft[k] = clamp(card.draft[k] + (rng() * 2 - 1) * s, 0, 1); },
   };
 
   /* ---------- step grids: beat, fill and the chords' rhythm ---------- */
@@ -319,13 +268,8 @@
     grid.addEventListener('pointerup', stop); grid.addEventListener('pointerleave', stop); grid.addEventListener('pointercancel', stop);
     root.appendChild(grid);
   }
-  function rollLanes(lanes, s, rng, track) {
-    const r = genRhythm(rng, track, lanes[0].length, rng()).lanes;
-    lanes.forEach((l, k) => l.forEach((_, i) => { if (rng() < s) l[i] = r[k][i]; }));
-  }
   for (const id of ['beat', 'fill', 'comp']) TOOLS[id] = {
     build: (card, root) => gridTool(card, root, card.draft),
-    roll(card, s, rng) { rollLanes(card.draft, s, rng, card.target.track); },
   };
 
   /* ---------- bars over the steps that have notes: accents and locks ---------- */
@@ -369,7 +313,6 @@
       lane.forEach((v, i) => { if (v != null) items.push({ step: i, get: () => lane[i], set: (x) => { lane[i] = x; } }); });
       hitBars(root, items, lane.length);
     },
-    roll(card, s, rng) { for (const l of card.draft) l.forEach((v, i) => { if (v != null) l[i] = clamp(lerp(v, 0.2 + rng() * 0.8, s), 0.05, 1); }); },
   };
   TOOLS.locks = {
     build(card, root) {
@@ -377,7 +320,6 @@
       d.forEach((v, i) => { if (v !== false) items.push({ step: i, get: () => d[i], set: (x) => { d[i] = x; } }); });
       hitBars(root, items, d.length, { clearable: true });
     },
-    roll(card, s, rng) { card.draft.forEach((v, i) => { if (v !== false && rng() < s) card.draft[i] = rng(); }); },
   };
 
   /* ---------- the roll: bassline and melody, timing and pitch together ---------- */
@@ -447,14 +389,6 @@
   }
   for (const id of ['bassline', 'melody']) TOOLS[id] = {
     build: rollTool,
-    roll(card, s, rng) {
-      const t = card.target.track, g = genCells(rng, t, card.draft.length, rng(), false), hadHits = card.draft.some(isHit);
-      card.draft.forEach((c, i) => {
-        if (rng() >= s) return;
-        if (!hadHits || rng() < s * 0.5) card.draft[i] = g[i]; // stronger rolls move the rhythm too
-        else if (isHit(c) && g.some(isHit)) c.n = clone(g.filter(isHit)[Math.floor(rng() * g.filter(isHit).length)].n);
-      });
-    },
   };
 
   /* ---------- ties and slides: one key per note ---------- */
@@ -472,7 +406,6 @@
       });
       root.appendChild(g);
     },
-    roll(card, s, rng) { let first = true; card.draft.forEach((v, i) => { if (v == null) return; if (first) { first = false; return; } if (rng() < s * 0.7) card.draft[i] = rng() < 0.4 ? 0 : rng() < 0.6 ? 1 : 2; }); },
   };
 
   /* ---------- chords ---------- */
@@ -496,7 +429,6 @@
       });
       root.appendChild(g);
     },
-    roll(card, s, rng) { if (card.kind !== 'make') return; const p = genProgression(rng, song).chords; card.draft.forEach((c, i) => { if (rng() < s) card.draft[i] = p[i % p.length]; }); },
   };
   TOOLS.key = { build: pickTool((o) => `${NOTE_NAMES[o.key]}<small>${SCALE_NAMES[o.scale]}</small>`) };
   let taps = [];
@@ -523,7 +455,6 @@
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { i.blur(); finish(); } });
       root.appendChild(i);
     },
-    roll(card, s, rng) { card.draft = genName(rng); },
   };
 
   /* ---------- variation: which tracks play in the section's second version ---------- */
@@ -537,11 +468,6 @@
         const b = cap(k, `<b>${TRACK_NAMES[t]}</b><i></i>`, () => { d.mutes[t] = !d.mutes[t]; b.classList.toggle('lit', !d.mutes[t]); b.classList.toggle('muted', !!d.mutes[t]); changed(true); }, { lit: has && !d.mutes[t], disabled: !has, cls: d.mutes[t] ? 'muted' : '', label: TRACK_NAMES[t] });
       }
       root.appendChild(k);
-    },
-    roll(card, s, rng) {
-      const sec = section(song, card.target.section), live = LIVE.filter((t) => hasPattern(sec.patterns[t]));
-      for (const t of live) if (rng() < s * 0.6) card.draft.mutes[t] = !card.draft.mutes[t];
-      if (live.every((t) => card.draft.mutes[t])) card.draft.mutes[live[Math.floor(rng() * live.length)]] = false;
     },
   };
 
@@ -587,7 +513,6 @@
       for (const id of clips(song)) cap(pal, clipName(id), () => { if (d.length < MAX_ORDER) { d.push(id); refreshTool(); changed(true); } }, { cls: id.length > 1 ? 'alt' : '', label: 'Add ' + clipName(id) });
       root.appendChild(pal);
     },
-    roll(card, s, rng) { const ids = clips(song), n = clamp(card.draft.length + Math.round((rng() * 2 - 1) * s * 3), 3, 12), out = []; for (let i = 0; i < n; i++) out.push(i < card.draft.length && rng() > s ? card.draft[i] : ids[Math.floor(rng() * ids.length)]); card.draft = out; },
   };
   TOOLS.lfo = {
     build(card, root) {
@@ -600,7 +525,6 @@
       knob(g, { label: 'Depth', value: d.depth, onInput: (v) => { d.depth = v; changed(false); }, onEnd: () => changed(true) });
       root.appendChild(g);
     },
-    roll(card, s, rng) { const d = card.draft; if (rng() < s) d.shape = LFO_SHAPES[Math.floor(rng() * LFO_SHAPES.length)]; if (rng() < s) d.rate = Math.floor(rng() * LFO_RATES.length); d.depth = clamp(d.depth + (rng() * 2 - 1) * s, 0, 1); },
   };
   TOOLS.levels = {
     build(card, root) {
@@ -617,16 +541,12 @@
       }
       root.appendChild(g);
     },
-    roll(card, s, rng) { for (const t of LIVE) { const d = card.draft[t]; d.level = clamp(d.level + (rng() * 2 - 1) * s * 0.5, 0.1, 1); d.pan = clamp(d.pan + (rng() * 2 - 1) * s, -1, 1); } },
   };
 
   /* ==========================================================================
      The card on the table
      ========================================================================== */
   const paramName = (k) => { const d = DESIGN_KNOBS.find((x) => x[0] === k) || DRUM_KNOBS.find((x) => x[0] === k); return d ? d[1] : k; };
-  const PART_CARDS = ['beat', 'fill', 'comp', 'bassline', 'melody'];
-  const emptyPart = (card) => PART_CARDS.includes(card.task) && Array.isArray(card.draft) && !(card.task === 'bassline' || card.task === 'melody' ? card.draft.some(isHit) : card.draft.some((l) => l.some(isHit)));
-  const markDone = () => { const b = cardEl && cardEl.querySelector('#doneBtn'); if (b && song.current) b.disabled = emptyPart(song.current); };
   const ensureDraft = (card) => { if (card.draft === undefined && card.given !== undefined) card.draft = clone(card.given); };
   let cardEl = null, toolEl = null;
   /* what the card is about, in the player's words: the track, the part, the section */
@@ -653,17 +573,14 @@
     el.innerHTML = `<span class="corner">${glyph(t.cat, 26)}</span><span class="corner r">${glyph(t.cat, 26)}</span>
       <div class="title"><h2>${t.name}</h2><div class="target">${subLine(card)}</div></div>
       <div class="timer"><i></i></div><div class="tool"></div>
-      <div class="cardfoot"><div class="dicefield"></div>
-        <button class="cap" id="skipBtn" type="button" aria-label="Skip: leave this as it is" title="Skip"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 6l8 6-8 6zM14 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+      <div class="cardfoot">
+        <button class="cap" id="rerollBtn" type="button" aria-label="Reroll: have this card generate something" title="Reroll"><span class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b class="mono" id="helperCount"></b></button><span></span>
         <button class="cap" id="doneBtn" type="button" aria-label="Done" title="Done"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
     table.innerHTML = ''; table.appendChild(el);
     cardEl = el; toolEl = el.querySelector('.tool');
-    const tool = TOOLS[card.task];
-    const die = dieSlider(el.querySelector('.dicefield'), (s, rng) => tool.roll && tool.roll(card, s, rng));
-    if (!tool.roll || (card.task === 'chords' && card.kind === 'pick')) die.classList.add('hidden');
     el.querySelector('#doneBtn').addEventListener('click', finish);
-    el.querySelector('#skipBtn').addEventListener('click', skipCard);
-    refreshTool(); markDone();
+    el.querySelector('#rerollBtn').addEventListener('click', rerollCard);
+    refreshTool();
     if (anim && !reduceMotion) { el.classList.add('dealing'); el.addEventListener('animationend', () => el.classList.remove('dealing'), { once: true }); }
     renderHeader(); renderStrip(); replan(true);
   }
@@ -676,7 +593,6 @@
   function changed(commit) {
     const card = song.current;
     if (card && card.draft !== undefined && card.draft !== null) card.result = Object.assign({}, card.result, { draft: card.draft });
-    markDone();
     if (listen) { listen = null; renderStrip(); replan(true); } else replan(false);
     if (commit) save();
   }
@@ -696,8 +612,15 @@
     };
     if (cardEl && !reduceMotion) { cardEl.classList.add('leaving'); setTimeout(next, 240); } else next();
   }
-  const finish = () => song.current && emptyPart(song.current) ? skipCard() : leave((card) => { if (card.draft !== undefined && card.draft !== null && card.result && card.result.pick == null) card.result.draft = card.draft; complete(song, card.result || (card.draft != null ? { draft: card.draft } : {})); });
-  const skipCard = () => leave(() => skip(song));
+  /* Done keeps what the card shows. If nothing was changed, core settles it as a skip. */
+  const finish = () => leave((card) => complete(song, resultOf(card)));
+  /* the one helper: spend it and the card generates (new options, or new material) */
+  function rerollCard() {
+    if (finishing || !reroll(song)) return;
+    save(true); showCard(true);
+    const c = song.current;
+    if (c.task === 'sound') autoAudition(c.target.track); else if (DRUM_CARDS[c.task]) autoAudition('drums', DRUM_CARDS[c.task][0]);
+  }
 
   /* ---------- header and strip ---------- */
   function renderHeader() {
@@ -706,8 +629,7 @@
     const card = song.current;
     $('#tempoOut').classList.toggle('open', !!card && card.task === 'tempo');
     $('#swingOut').classList.toggle('open', !!card && card.task === 'swing');
-    $('#helperCount').textContent = '×' + song.helpers;
-    $('#passBtn').disabled = $('#rerollBtn').disabled = song.helpers < 1 || !card;
+    if (cardEl && card) { cardEl.querySelector('#helperCount').textContent = song.helpers; cardEl.querySelector('#rerollBtn').disabled = song.helpers < 1; }
     $('#doneMark').classList.toggle('on', !!song.done);
   }
   function pathCards(into, withCurrent) {
@@ -766,10 +688,10 @@
      Sound: the preview is the song with the current card's draft applied
      (committing it to a copy), so the loop always plays what Done would keep
      ========================================================================== */
-  function resultOf(card) { return card.result || (card.draft != null ? { draft: card.draft } : {}); }
+  function resultOf(card) { const r = Object.assign({}, card.result); if (card.draft != null && r.pick == null && r.tap == null) r.draft = card.draft; return r; }
   function previewSong() {
     const pv = clone(song), card = pv.current;
-    if (card) {
+    if (card && (touched(card, resultOf(card)) || card.task === 'variation')) { // an untouched card changes nothing
       try {
         if (card.task === 'variation') { const s = section(pv, card.target.section); s.alt = { mutes: Object.assign({}, (card.draft || card.given).mutes) }; } // heard even with nothing muted
         else TASKS[card.task].commit(pv, card, resultOf(card));
@@ -920,17 +842,7 @@
   $('#exportBtn').addEventListener('click', exportSong);
   $('#endExport').addEventListener('click', exportSong);
 
-  /* ---------- helpers, timer, menu ---------- */
-  $('#passBtn').addEventListener('click', () => {
-    if (!song.current || song.helpers < 1 || finishing) return;
-    finishing = true;
-    const go = () => { finishing = false; pass(song); listen = null; save(true); showCard(true); };
-    if (cardEl && !reduceMotion) { cardEl.classList.add('leaving'); setTimeout(go, 240); } else go();
-  });
-  $('#rerollBtn').addEventListener('click', () => {
-    if (!reroll(song)) return;
-    delete song.current.draft; save(true); showCard(true);
-  });
+  /* ---------- timer, menu ---------- */
   setInterval(() => {
     const card = song && song.current;
     if (!card || document.hidden || finishing) return;
@@ -989,6 +901,6 @@
     showCard(true);
     if (song.ended) showEnd();
     requestAnimationFrame(frame);
-    window.__mono = { get song() { return song; }, finish, skipCard, previewSong, exportSong, mon }; // for tests
+    window.__mono = { get song() { return song; }, finish, rerollCard, previewSong, exportSong, mon }; // for tests
   })();
 })();
