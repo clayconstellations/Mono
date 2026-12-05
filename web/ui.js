@@ -168,7 +168,9 @@
   const KIT_ROWS = [0, 1, 2, RIM, HAT];
   TOOLS.kit = TOOLS.kitAlt = {
     build(card, root) {
-      const d = card.draft, box = h('div', 'kit');
+      const d = card.draft, box = h('div', 'kit'), head = h('div', 'kitrow kithead', '<span></span>');
+      for (const [, label] of DRUM_KNOBS) head.appendChild(h('span', 'knob-label', label));
+      box.appendChild(head);
       for (const lane of KIT_ROWS) {
         const row = h('div', 'kitrow'), pads = h('div', 'kitpads');
         for (const l of lane === HAT ? [HAT, OPEN] : [lane]) {
@@ -184,19 +186,18 @@
   };
 
   /* ---------- the acid bass: a 303's front panel ---------- */
-  const ACID_LABEL = { cutoff: 'Cutoff', res: 'Resonance', env: 'Env mod', dec: 'Decay', accent: 'Accent' };
-  const ACID_SHORT = { cutoff: 'Cutoff', res: 'Reso', env: 'Env', dec: 'Decay', accent: 'Accent' };
-  const WAVE_ICON = { saw: 'M3 16L12 7v9l9-9v9', square: 'M3 16V8h6v8h6V8h6v8' };
-  const waveSvg = (w, s = 24) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${WAVE_ICON[w]}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  const ACID_LABEL = { wave: 'Wave', cutoff: 'Cutoff', res: 'Resonance', env: 'Env mod', dec: 'Decay', accent: 'Accent' };
+  const ACID_SHORT = { wave: 'Wave', cutoff: 'Cutoff', res: 'Reso', env: 'Env', dec: 'Decay', accent: 'Accent' };
+  const waveFmt = (v) => (v < 0.02 ? 'SAW' : v > 0.98 ? 'SQR' : Math.round(v * 100));
+  const acidKnob = (g, d, k, labels) => knob(g, { label: labels[k], value: d[k], fmt: k === 'wave' ? waveFmt : null, onInput: (v) => { d[k] = v; changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
   const acidTool = {
     build(card, root) {
       const d = card.draft, keys = h('div', 'keys');
-      for (const w of ['saw', 'square']) cap(keys, waveSvg(w), (b) => { d.wave = w; for (const x of keys.children) if (x.dataset.wave) x.classList.toggle('lit', x === b); changed(true); autoAudition('bass'); }, { lit: d.wave === w, label: w + ' wave' }).dataset.wave = w;
       const pad = cap(keys, padIcon, () => {}, { cls: 'pad', label: 'Hear it' });
       pad.addEventListener('pointerdown', () => auditionSynth(true));
       root.appendChild(keys);
       const g = h('div', 'knobgrid acid'); g.style.setProperty('--cols', 3);
-      for (const k of ACID_KNOBS) knob(g, { label: ACID_LABEL[k], value: d[k], onInput: (v) => { d[k] = v; changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
+      for (const k of ACID_KNOBS) acidKnob(g, d, k, ACID_LABEL);
       root.appendChild(g);
     },
   };
@@ -260,29 +261,28 @@
   TOOLS.beat = TOOLS.beatB = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
   TOOLS.beat2 = TOOLS.beatB2 = { build: (card, root) => drumGrid(root, card.draft, { bar: 1 }) };
   TOOLS.fill = { build: (card, root) => drumGrid(root, card.draft) };
-  /* how hard each hit lands: pick a drum, drag a bar per hit. The hats come first. */
-  let dynLane = HAT;
-  TOOLS.dynamics = {
+  /* the hats' movement: the hat pattern as two rows of bars (how loud each
+     hat is, how long it rings), and for each a depth and a shape */
+  const HAT_ROWS = [['vel', 'velPat', 'v', 'Level'], ['dec', 'decPat', 'len', 'Length']];
+  TOOLS.hats = {
     build(card, root) {
-      const d = card.draft, has = (l) => !!l && l.some((v) => v != null);
-      if (!has(d[dynLane])) dynLane = [HAT, OPEN, 0, 1, 2, RIM].find((l) => has(d[l])) || 0;
-      const k = h('div', 'keys');
-      for (let li = 0; li < d.length; li++) if (has(d[li])) cap(k, DRUM_NAMES[li].split(' ')[0], () => { dynLane = li; refreshTool(); }, { cls: 'sm', lit: li === dynLane, label: DRUM_NAMES[li] });
-      root.appendChild(k);
-      const lane = d[dynLane], len = lane.length;
-      if (len > 16) barKeys(root, len / 16); else barView = 0;
-      const off = (len > 16 ? barView : 0) * 16;
-      const g = h('div', 'bars'); g.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
-      const cells = [];
-      for (let j = 0; j < 16; j++) { const b = h('div', 'bar' + (j % 4 === 0 ? ' beat' : ''), '<i></i>'); b.dataset.step = j; if (len > 16) b.dataset.bar = barView; g.appendChild(b); cells.push(b); }
-      const paint = () => cells.forEach((b, j) => { const v = lane[off + j]; b.classList.toggle('none', v == null); b.firstChild.style.height = (v == null ? 0 : v * 100) + '%'; });
-      let id = null;
-      const at = (e) => { const r = g.getBoundingClientRect(), j = clamp(Math.floor((e.clientX - r.left) / r.width * 16), 0, 15); if (lane[off + j] == null) return; lane[off + j] = Math.round(clamp(1 - (e.clientY - r.top) / r.height, 0.05, 1) * 100) / 100; paint(); changed(false); };
-      g.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { g.setPointerCapture(id); } catch (_) {} at(e); });
-      g.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
-      const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
-      g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
-      paint(); root.appendChild(g);
+      const d = card.draft, lanes = song.beats[card.target.beat] || blankLanes(16), bars = lanes[0].length / 16;
+      const kind = (j) => { let k = null; for (let b = 0; b < bars; b++) { if (isHit(lanes[OPEN][b * 16 + j])) k = 'open'; else if (isHit(lanes[HAT][b * 16 + j]) && !k) k = 'shut'; } return k; };
+      const rows = HAT_ROWS.map(([, , out]) => {
+        const g = h('div', 'bars hat'); g.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
+        const cells = [];
+        for (let j = 0; j < 16; j++) { const k = kind(j), b = h('div', 'bar' + (j % 4 === 0 ? ' beat' : '') + (k ? '' : ' none') + (k === 'open' ? ' open' : ''), '<i></i>'); b.dataset.step = j; g.appendChild(b); cells.push(b); }
+        root.appendChild(g);
+        return () => cells.forEach((b, j) => { b.firstChild.style.height = (hatFeel(d, j)[out] * 100) + '%'; });
+      });
+      const paint = () => rows.forEach((f) => f());
+      const g = h('div', 'knobgrid small'); g.style.setProperty('--cols', 4);
+      for (const [depth, pat, , label] of HAT_ROWS) {
+        knob(g, { label, value: d[depth], onInput: (v) => { d[depth] = v; paint(); changed(false); }, onEnd: () => changed(true) });
+        knob(g, { label: 'Shape', value: d[pat], min: 0, max: HAT_PATS.length - 1, step: 1, fmt: (v) => v + 1, travel: 150, onInput: (v) => { d[pat] = v; paint(); changed(false); }, onEnd: () => changed(true) });
+      }
+      root.appendChild(g);
+      paint();
     },
   };
   /* after the cards: a bar of drums and, for the drum picked on the left, its sound */
@@ -364,7 +364,6 @@
   }
   TOOLS.line = TOOLS.line2 = TOOLS.line3 = { build: (card, root) => lineEditor(root, card.draft, { edit: true, rows: ['gate'] }) };
   TOOLS.feel = { build: (card, root) => lineEditor(root, card.draft, { rows: ['accent', 'slide'] }) };
-  TOOLS.octaves = { build: (card, root) => lineEditor(root, card.draft, { rows: ['up', 'down'] }) };
   TOOLS.transpose = {
     build(card, root) {
       const base = song.lines[card.target.line];
@@ -381,8 +380,7 @@
       const d = card.draft;
       lineEditor(root, d.cells, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'tight' });
       const g = h('div', 'knobgrid mini'); g.style.setProperty('--cols', 6);
-      const wave = cap(g, waveSvg(d.acid.wave, 22), () => { d.acid.wave = d.acid.wave === 'saw' ? 'square' : 'saw'; wave.innerHTML = waveSvg(d.acid.wave, 22); changed(true); }, { cls: 'wavekey', label: 'Wave' });
-      for (const k of ACID_KNOBS) knob(g, { label: ACID_SHORT[k], value: d.acid[k], onInput: (v) => { d.acid[k] = v; changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
+      for (const k of ACID_KNOBS) acidKnob(g, d.acid, k, ACID_SHORT);
       fxKnobs(g, d.drive, [['mix', 'Drive'], ['a', 'Heat']]);
       fxKnobs(g, d.delay, [['mix', 'Echo'], DELAY_KNOBS[1], ['fb', 'Feedbk'], ['tone', 'Tone']]);
       root.appendChild(g);
@@ -419,9 +417,19 @@
       const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Name');
       i.addEventListener('input', () => { card.draft = i.value; changed(false); });
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { i.blur(); finish(); } });
+      i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300)); // not at once: a tap on Done must land first
       root.appendChild(i);
     },
   };
+  /* while the keyboard is up the card is only as tall as what it holds, at
+     the top of the screen, so Done sits right under the field and above the keys */
+  function typing(on) {
+    document.body.classList.toggle('typing', on);
+    const vv = window.visualViewport, app = $('.app');
+    app.style.height = on && vv && vv.height < window.innerHeight - 60 ? vv.height + 'px' : '';
+    if (on) setTimeout(() => window.scrollTo(0, 0), 60);
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (document.body.classList.contains('typing')) typing(true); });
   /* the sweep, in two parts: the filter where it starts, then where it ends.
      The loop plays the end being set; the arrangement plays the sweep. */
   const SWEEP_ICON = ['<svg viewBox="0 0 32 20" width="34" height="22" aria-hidden="true"><path d="M5 15L27 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="5" cy="15" r="4" fill="currentColor"/></svg>',
@@ -465,12 +473,12 @@
     tempo: () => 'Set the tempo', key: () => 'Choose the key', swing: () => 'Set the swing', name: () => 'Name the track', levels: () => 'Balance the drums and the bass',
     kit: () => 'Dial in the drum sounds', kitAlt: () => 'Dial in a second set of drum sounds',
     bass: () => 'Dial in the acid bass', bassAlt: () => 'Dial in a second bass sound',
-    drive: () => 'Add drive to the bass', delay: () => 'Set the echo on the bass at its most',
+    drive: () => 'Set the drive on the bass at its most', delay: () => 'Set the echo on the bass at its most',
     beat: () => 'Program one bar of drums', beat2: () => 'Change the beat for its second bar',
     beatB: () => 'Program a second, different beat', beatB2: () => 'Change the second beat for its second bar',
-    fill: (c) => `Program a fill to end ${beatOf(c)}`, dynamics: (c) => `Set how hard each hit lands in ${beatOf(c)}`,
+    fill: (c) => `Program a fill to end ${beatOf(c)}`, hats: () => 'Give the hats some movement',
     line: () => 'Write one bar of bassline', line2: () => 'Change the bassline into a second one', line3: () => 'Change the bassline into a third one',
-    feel: (c) => `Add accents and slides to ${lineOf(c)}`, octaves: (c) => `Flip notes of ${lineOf(c)} up or down an octave`, transpose: (c) => `Transpose ${lineOf(c)}`,
+    feel: (c) => `Add accents and slides to ${lineOf(c)}`, transpose: (c) => `Transpose ${lineOf(c)}`,
     sweep: (c) => ((c.draft || c.given).at ? 'Set the filter for the end of the sweep' : 'Set the filter for the start of the sweep'),
     editBeat: (c) => (c.target.fill != null ? `Edit fill ${c.target.fill + 1}` : `Edit ${beatOf(c)}` + (song.beats[c.target.beat][0].length > 16 ? `, bar ${(c.target.bar || 0) + 1}` : '')),
     editLine: (c) => `Edit ${lineOf(c)}`,
@@ -481,7 +489,7 @@
   const retitle = () => { if (cardEl && song.current) cardEl.querySelector('h2').textContent = titleOf(song.current); };
   function showCard(anim) {
     const card = song.current, table = $('#table');
-    listen = null;
+    listen = null; typing(false);
     if (!card) { cardEl = toolEl = null; showMap(anim); renderHeader(); renderStrip(); replan(true); return; }
     ensureDraft(card);
     barView = 0;
@@ -556,6 +564,7 @@
     const arr = h('div', 'arr');
     (song.arr || []).forEach((sc, k) => {
       const b = h('button', 'arrsec', `<b class="${sc.mute ? 'mt' : ''}">${sc.beat.toUpperCase()}</b><i>${sc.line ? LINE_NO[sc.line] : '·'}</i><u class="${sc.sweep != null ? 'sw' : ''}"></u>`);
+      for (const f of sc.fills || []) { const m = h('s', 'fl'); m.style.left = ((f.bar + 1) / sc.bars * 100) + '%'; b.appendChild(m); }
       b.type = 'button'; b.style.flexGrow = sc.bars; b.dataset.sec = k; b.setAttribute('aria-label', `Section ${k + 1}, ${sc.bars} bars`);
       b.addEventListener('click', () => { listen = listen && listen.sec === k ? null : { sec: k }; if (!playing) start(); else replan(true); });
       arr.appendChild(b);
@@ -567,7 +576,7 @@
     const dr = row('Drums', 'rhythm');
     for (const b of madeBeats(song)) { const bars = song.beats[b][0].length / 16; for (let k = 0; k < bars; k++) key(dr, BEAT_KEY[b] + (bars > 1 ? ' ' + (k + 1) : ''), 'editBeat', { beat: b, bar: k }); }
     song.fills.forEach((f, i) => key(dr, 'Fill ' + (i + 1), 'editBeat', { fill: i }));
-    for (const b of madeBeats(song)) key(dr, 'Hits ' + b.toUpperCase(), 'dynamics', { beat: b });
+    key(dr, 'Hats', 'hats', {});
     key(dr, 'Sounds', 'kit', {}); key(dr, 'Sounds 2', 'kitAlt', {});
     const bs = row('Bass', 'pitch');
     for (const l of madeLines(song)) key(bs, 'Line ' + LINE_NO[l], 'editLine', { line: l });
@@ -771,8 +780,10 @@
     ensureAudio();
     if (!force && loopPlays('bass')) return;
     const pv = previewSong(); tune(pv);
-    const step = stepDur(pv.tempo), t = actx.currentTime + 0.01;
-    [[0, 7, PLAIN_V], [2, 7, ACCENT_V], [3, 14, PLAIN_V]].forEach(([i, s, v]) => bassNote(degreeMidi(pv.key, pv.scale, s, BASS_BASE), v, t + i * step, step)); // plain, accented, an octave up
+    const step = stepDur(pv.tempo);
+    let t = actx.currentTime + 0.01;
+    if (playing && sched.plan && actx.state === 'running') { const pos = t - sched.t0; t = sched.t0 + Math.ceil(pos / (step * 2) - 1e-6) * step * 2; } // on the next eighth
+    [[0, 7], [2, 14]].forEach(([i, s]) => bassNote(degreeMidi(pv.key, pv.scale, s, BASS_BASE), PLAIN_V, t + i * step, step * 2));
   }
   /* choosing a key runs its scale up the bass, quickly */
   function auditionScale(o) {

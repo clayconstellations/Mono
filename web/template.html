@@ -136,7 +136,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .grid.drums { grid-auto-rows: clamp(30px, 6.5vh, 48px); }
 .grid.drums .cell { aspect-ratio: auto; }
 .cell { aspect-ratio: 1; border-radius: 4px; background: var(--well); border: 1px solid var(--edge); position: relative; }
-.cell.beat { background: color-mix(in srgb, var(--well) 70%, var(--ink) 8%); }
+.cell.beat { background: color-mix(in srgb, var(--well) 82%, var(--ink) 18%); border-color: color-mix(in srgb, var(--edge) 60%, var(--ink) 40%); }
 .cell.on { background: var(--cc); border-color: transparent; }
 .cell.rest::after { content: ''; position: absolute; left: 25%; right: 25%; top: 50%; height: 2px; background: var(--muted); }
 .cell.now { box-shadow: 0 0 0 2px var(--now); }
@@ -249,7 +249,6 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .knobgrid.mini .knob { gap: 1px; }
 .knobgrid.mini .knob-label { font-size: 8px; letter-spacing: .04em; }
 .knobgrid.mini .knob-value { font-size: 9.5px; }
-.cap.wavekey { width: clamp(34px, 5.2vh, 46px); height: clamp(34px, 5.2vh, 46px); border-radius: 10px; justify-self: center; padding: 0; color: var(--cc); }
 .keys .cap.wide { min-width: 84px; height: 48px; }
 .mapbody { display: grid; gap: 12px; align-content: start; min-height: 0; padding-top: 6px; }
 .arr { display: flex; gap: 3px; height: 58px; }
@@ -270,15 +269,26 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .kit { display: grid; gap: clamp(3px, 0.9vh, 10px); width: 100%; max-width: 400px; --accent: var(--cc); }
 .kitrow { display: grid; grid-template-columns: 84px repeat(4, minmax(0, 1fr)); gap: 2px; align-items: center; --kd: clamp(30px, 5vh, 50px); }
 .kitrow .knob { gap: 1px; }
-.kitrow:not(:last-child) .knob-label { display: none; }
+.kitrow .knob .knob-label { display: none; }
+.kithead { --kd: 0px; }
 .kitrow .knob-value { font-size: 9.5px; }
 .kitpads { display: flex; gap: 4px; align-self: start; }
 .kitpads .cap.pad { flex: 1 1 0; min-width: 0; width: auto; height: clamp(30px, 5vh, 46px); border-radius: 9px; font-size: 9px; letter-spacing: .02em; padding: 0; }
 .faders:has(.glue) { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 340px; }
 .fader.glue { align-content: center; --kd: 76px; }
+.arrsec { position: relative; }
 .arrsec b.mt { opacity: .45; }
 .bar.none { opacity: .3; }
 .tool .bars { height: clamp(110px, 44vh - 152px, 260px); }
+.tool .bars.hat { height: clamp(54px, 21vh - 72px, 120px); }
+.bars.hat .bar.none { visibility: visible; opacity: .35; }
+.bars.hat .bar.none i { display: none; }
+.bars.hat .bar.open i { background: repeating-linear-gradient(0deg, var(--cc) 0 4px, color-mix(in srgb, var(--cc) 55%, transparent) 4px 7px); }
+.arrsec s.fl { position: absolute; bottom: 3px; width: 5px; height: 5px; margin-left: -8px; border-radius: 50%; background: currentColor; opacity: .55; text-decoration: none; }
+/* the keyboard is up: the card shrinks to what it holds, so Done stays above the keys */
+body.typing .strip { display: none; }
+body.typing .table { align-content: start; }
+body.typing .card { grid-template-rows: auto auto auto auto; }
 /* ---------- reroll: the one helper, a die and how many are left ---------- */
 #rerollBtn { width: 88px; height: 50px; border-radius: 14px; gap: 9px; font: 700 15px/1 var(--font-mono); }
 .die { width: 26px; height: 26px; border-radius: 6px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; background: #F7F9FC; border: 1px solid var(--edge); }

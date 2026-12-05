@@ -10,7 +10,7 @@
      song.fills   [{of, lanes}]: one bar that can end a phrase
      song.lines   {main, b, c}: basslines, 16 cells each
      song.kit / kitAlt, song.acid / acidAlt: two sets of drum sounds, two
-                  bass sounds; song.fx, song.sweep, song.levels, song.glue
+                  bass sounds; song.fx, song.sweep, song.hats, song.levels, song.glue
      song.arr     the arrangement, written by arrange(): sections that pair
                   a beat with a line and say where fills and drop-outs go,
                   how the filter, the sounds and the echo move
@@ -123,18 +123,39 @@ function shiftCells(cells, n) {
 }
 
 const defaultVoice = () => ({ tune: 0.5, decay: 0.5, tone: 0.5, drive: 0.2 });
-const defaultAcid = () => ({ wave: 'saw', cutoff: 0.35, res: 0.7, env: 0.55, dec: 0.4, accent: 0.6 });
-const ACID_KNOBS = ['cutoff', 'res', 'env', 'dec', 'accent'];
+const defaultAcid = () => ({ wave: 0, cutoff: 0.35, res: 0.7, env: 0.55, dec: 0.4, accent: 0.6 });
+const ACID_KNOBS = ['wave', 'cutoff', 'res', 'env', 'dec', 'accent']; // wave: 0 a saw, 1 a square, and everything between
+/* the hats' movement: how far their level and their length change from step
+   to step (vel, dec: a depth) and in which shape (velPat, decPat: one of
+   HAT_PATS, sixteen steps of 0 to 1 where 1 is the hat as it was set) */
+const HAT_PATS = [
+  [0.4, 0, 1, 0, 0.4, 0, 1, 0, 0.4, 0, 1, 0, 0.4, 0, 1, 0],            // the off-beat leads
+  [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],                    // every other
+  [1, 0.2, 0.6, 0.2, 1, 0.2, 0.6, 0.2, 1, 0.2, 0.6, 0.2, 1, 0.2, 0.6, 0.2], // the beat leads
+  [0, 0.33, 0.66, 1, 0, 0.33, 0.66, 1, 0, 0.33, 0.66, 1, 0, 0.33, 0.66, 1], // up through each beat
+  [1, 0.66, 0.33, 0, 1, 0.66, 0.33, 0, 1, 0.66, 0.33, 0, 1, 0.66, 0.33, 0], // down through each beat
+  Array.from({ length: 16 }, (x, i) => Math.round(i / 15 * 100) / 100),      // up through the bar
+  [1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1],      // in threes
+  [0.2, 0.5, 1, 0, 0.2, 0.5, 1, 0.6, 0.2, 0.5, 1, 0, 0.2, 0.5, 1, 0.8],      // pushing
+  [1, 0.1, 0.7, 0.4, 0.2, 0.9, 0, 0.6, 1, 0.3, 0.5, 0.1, 0.8, 0, 0.6, 0.35], // scattered
+];
+const defaultHats = () => ({ vel: 0, velPat: 0, dec: 0, decPat: 0 });
+const hatHits = (lanes) => (lanes ? lanes[HAT].filter(isHit).length + lanes[OPEN].filter(isHit).length : 0);
+/* what the movement does to a hat on step j: {v: its level scaled, len: its length scaled} */
+function hatFeel(hats, j) {
+  const h = hats || defaultHats(), pat = (k) => HAT_PATS[clamp(k | 0, 0, HAT_PATS.length - 1)][mod(j, 16)];
+  return { v: 1 - clamp(h.vel, 0, 1) * 0.9 * (1 - pat(h.velPat)), len: 1 - clamp(h.dec, 0, 1) * 0.9 * (1 - pat(h.decPat)) };
+}
 function newSong(seed, mode = 'open') {
   seed = (seed >>> 0) || 1;
   return {
-    v: 5, seed, rng: seed | 0, plan: buildPlan(mulberry(seed ^ 0x5bd1e995)),
-    tempo: 124, swing: 50, key: 9, scale: 'minor', name: '',
+    v: 6, seed, rng: seed | 0, plan: buildPlan(),
+    tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
     acid: defaultAcid(), acidAlt: null,
     fx: { drive: { a: 0.5, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
     levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 } }, glue: 0.25,
-    beats: { a: null, b: null }, fills: [], dyn: {},
+    beats: { a: null, b: null }, fills: [], hats: defaultHats(),
     lines: { main: null, b: null, c: null }, sweep: null, arr: null,
     last: { beat: 'a', line: 'main' }, seqAt: null,
     history: [], current: null, lastTask: null,
@@ -149,7 +170,7 @@ const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasB
    Generators: everything Reroll can give comes from here. Acid by default.
    ========================================================================== */
 const genVoice = (rng) => ({ tune: 0.3 + rng() * 0.4, decay: 0.2 + rng() * 0.6, tone: 0.2 + rng() * 0.6, drive: rng() * 0.5 });
-const genAcid = (rng) => ({ wave: chance(rng, 0.65) ? 'saw' : 'square', cutoff: 0.15 + rng() * 0.45, res: 0.45 + rng() * 0.5, env: 0.3 + rng() * 0.65, dec: 0.15 + rng() * 0.6, accent: 0.4 + rng() * 0.55 });
+const genAcid = (rng) => ({ wave: chance(rng, 0.5) ? 0 : chance(rng, 0.5) ? 1 : Math.round(rng() * 100) / 100, cutoff: 0.15 + rng() * 0.45, res: 0.45 + rng() * 0.5, env: 0.3 + rng() * 0.65, dec: 0.15 + rng() * 0.6, accent: 0.4 + rng() * 0.55 });
 /* one bar: four on the floor, a backbeat, off-beat hats */
 function genAcidBeat(rng, dens = rng()) {
   const lanes = blankLanes(16);
@@ -189,14 +210,12 @@ function genFill(rng, bar) {
   if (l[OPEN][15]) l[roll][15] = l[roll][15] || { v: 0.95 };
   return l;
 }
-/* velocities for a beat: hats that breathe, a firm kick, the rest loosely */
-function genDynamics(rng, lanes) {
-  return lanes.map((l, li) => l.map((st, i) => {
-    if (!isHit(st)) return null;
-    if (li === HAT) return i % 4 === 2 ? 0.9 : i % 2 === 0 ? 0.6 : 0.3 + rng() * 0.2;
-    if (li === 0) return i % 4 === 0 ? 0.95 : 0.6;
-    return Math.round((0.55 + rng() * 0.45) * 100) / 100;
-  }));
+/* movement for the hats: a shape and a depth for their level and their length */
+function genHats(rng) {
+  const velPat = rint(rng, 0, HAT_PATS.length - 1);
+  let decPat = rint(rng, 0, HAT_PATS.length - 1);
+  if (decPat === velPat && chance(rng, 0.6)) decPat = (decPat + rint(rng, 1, HAT_PATS.length - 1)) % HAT_PATS.length;
+  return { vel: Math.round((0.35 + rng() * 0.6) * 100) / 100, velPat, dec: chance(rng, 0.25) ? 0 : Math.round((0.25 + rng() * 0.7) * 100) / 100, decPat };
 }
 /* sixteen cells around the root with octave jumps */
 function genAcidLine(rng, dens = rng()) {
@@ -226,14 +245,6 @@ function genFeel(rng, cells) {
     return o;
   });
 }
-function genOctaves(rng, cells) {
-  const c = clone(cells), on = c.map((x, i) => (isHit(x) ? i : -1)).filter((i) => i >= 0);
-  for (let k = 0; k < Math.min(on.length, rint(rng, 2, 4)); k++) {
-    const i = pick(rng, on), s = c[i].n.s, up = s + 7 <= BASS_DEGREES - 1, down = s - 7 >= 0;
-    c[i].n = { s: up && (!down || chance(rng, 0.6)) ? s + 7 : down ? s - 7 : s };
-  }
-  return c;
-}
 function genKey(rng) { return { key: rint(rng, 0, 11), scale: pick(rng, Object.keys(SCALES)) }; }
 function genKeys(rng, n = 4) {
   const out = [];
@@ -261,10 +272,10 @@ function buildPlan() {
   add('tempo'); add('key'); add('swing');
   add('kit'); add('kitAlt'); add('bass'); add('bassAlt'); add('drive'); add('delay');
   add('beat', { beat: 'a' }); add('beat2', { beat: 'a' }); add('beatB', { beat: 'b' }); add('beatB2', { beat: 'b' });
-  add('fill'); add('fill'); add('dynamics'); add('dynamics');
+  add('fill'); add('fill'); add('hats');
   add('line', { line: 'main' }); add('line2', { line: 'b' }); add('line3', { line: 'c' });
   for (const l of LINES) add('feel', { line: l });
-  add('octaves'); add('transpose'); add('sweep');
+  add('transpose'); add('sweep');
   add('levels'); add('name');
   return pts;
 }
@@ -329,8 +340,9 @@ task({
   gen(song, card, rng) { card.given = clone(song.acidAlt || song.acid); card.idea = genAcid(rng); },
   commit(song, card, res) { song.acidAlt = clone(res.draft || card.given); },
 });
-/* drive and the echo sit on the bass and open off (mix 0). The echo's mix
-   is its most: the arranger brings it in and out, and the track is mostly dry. */
+/* drive and the echo sit on the bass and open off (mix 0). What the card
+   sets is each at its most: the arranger brings the echo in and out (the
+   track is mostly dry) and leans on the drive more in some sections. */
 task({
   id: 'drive', name: 'Drive', cat: 'sound', track: 'bass', ready: (song) => hasLine(song, 'main'),
   gen(song, card, rng) { card.given = clone(song.fx.drive); card.idea = { a: 0.35 + rng() * 0.6, mix: 0.4 + rng() * 0.6 }; },
@@ -354,7 +366,7 @@ for (const [id, beat, bar] of [['beat', 'a', 0], ['beat2', 'a', 1], ['beatB', 'b
   },
   commit(song, card, res) { setBar(song, beat, bar, exclusiveHats(res.draft || card.given)); },
 });
-/* fills and dynamics are made on one of the beats; which is picked at the deal */
+/* a fill is made on one of the beats; which is picked at the deal */
 function resolveBeat(song, target, rng, used) {
   if (target.beat && song.beats[target.beat]) return target;
   const ok = madeBeats(song), fresh = ok.filter((b) => !used(b)), pool = fresh.length ? fresh : ok;
@@ -367,15 +379,19 @@ task({
   gen(song, card, rng) { const f = song.fills[card.target.index], src = f ? f.lanes : lastBar(song.beats[card.target.beat]); card.given = clone(src); card.idea = genFill(rng, src); },
   commit(song, card, res) { const i = Math.min(card.target.index, song.fills.length); song.fills[i] = { of: card.target.beat, lanes: exclusiveHats(clone(res.draft || card.given)) }; },
 });
-/* how hard each hit lands: a level per hit, lane by lane */
+/* the hats' movement, once there are hats: one setting for every beat,
+   shown on the hats of one of them */
 task({
-  id: 'dynamics', name: 'Dynamics', cat: 'movement', track: 'drums', ready: (song) => madeBeats(song).length > 0,
-  resolve: (song, target, rng) => resolveBeat(song, target, rng, (b) => !!song.dyn[b]),
-  gen(song, card, rng) { const lanes = song.beats[card.target.beat]; card.given = lanes.map((l) => l.map((st) => (isHit(st) ? st.v : null))); card.idea = genDynamics(rng, lanes); },
+  id: 'hats', name: 'Hats', cat: 'movement', track: 'drums', ready: (song) => BEATS.some((b) => hatHits(song.beats[b]) >= 2),
+  resolve(song, target, rng) {
+    const ok = BEATS.filter((b) => hatHits(song.beats[b]) >= 2);
+    if (!ok.includes(target.beat)) target.beat = ok.includes(song.last.beat) ? song.last.beat : pick(rng, ok);
+    return target;
+  },
+  gen(song, card, rng) { card.given = Object.assign(defaultHats(), clone(song.hats)); card.idea = genHats(rng); },
   commit(song, card, res) {
-    const d = res.draft || card.given, lanes = song.beats[card.target.beat];
-    lanes.forEach((l, li) => l.forEach((st, i) => { if (isHit(st) && d[li] && d[li][i] != null) st.v = clamp(d[li][i], 0.05, 1); }));
-    song.dyn[card.target.beat] = true;
+    const d = res.draft || card.given, n = HAT_PATS.length - 1;
+    song.hats = { vel: clamp(d.vel, 0, 1), velPat: clamp(Math.round(d.velPat), 0, n), dec: clamp(d.dec, 0, 1), decPat: clamp(Math.round(d.decPat), 0, n) };
   },
 });
 
@@ -404,12 +420,6 @@ function resolveLine(song, target, rng, ids) {
   target.line = ok.includes(song.last.line) ? song.last.line : pick(rng, ok);
   return target;
 }
-task({
-  id: 'octaves', name: 'Octaves', cat: 'pitch', track: 'bass', ready: (song) => madeLines(song).length > 0,
-  resolve: (song, target, rng) => resolveLine(song, target, rng, LINES),
-  gen(song, card, rng) { card.given = clone(song.lines[card.target.line]); card.idea = genOctaves(rng, card.given); },
-  commit(song, card, res) { song.lines[card.target.line] = cleanCells(res.draft || card.given); },
-});
 /* move a whole line (never the first: that one stays home) */
 task({
   id: 'transpose', name: 'Transpose', cat: 'pitch', track: 'bass', ready: (song) => hasLine(song, 'b') || hasLine(song, 'c'),
@@ -466,7 +476,7 @@ const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p })
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
-const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, dynamics: 1.5, octaves: 1.5, transpose: 1.5, swing: 1 };
+const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, hats: 1.5, transpose: 1.5, swing: 1 };
 const LATE = { levels: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
@@ -572,7 +582,7 @@ function keepGoing(song) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 5) throw new Error('not a Mono song');
+  if (!s || s.v !== 6) throw new Error('not a Mono song');
   return s;
 }
 
@@ -580,19 +590,27 @@ function deserialize(text) {
    The arranger. Once the cards are done the app lays the loops out as a
    track, as a starting point. Per section it decides:
      beat, line   which loops play together
-     fill         a fill for the last bar
+     fills        [{bar, fill}]: fills, only ever on the fourth bar of a
+                  four-bar cycle. `fill` is one of the player's (an index)
+                  or one the arranger makes of the beat: 'kick' (only the
+                  kick plays) or 'hats' (only the hats)
      mute         drum voices that sit the section out ({lanes, back}: back
-                  = they return for the fill into the next section)
+                  = they return for the fills)
      cuts         drop-outs at the end of a phrase: part of a bar, never all
-                  of it ({bar, from, len, lanes | 'all'})
-     sweep        the filter: held low, or moving
-     bass, kit    which of the two sounds, held (a number) or morphing
+                  of it ({bar, from, len, lanes | 'all'}); they can land on
+                  a fill. Nothing drops a lot of drums on the way into a
+                  section that itself drops a lot.
+     sweep, res   the filter: held low, or moving; the resonance can rise
+                  with it (res is added to the sound's own)
+     bass, kit    which of the two sounds, held (a number) or morphing. The
+                  filter's movement wins over the morphing sound's cutoff.
+     drive        how much of the drive (0 to 1 of what the player set)
      echo         how much of the echo: the track is mostly dry; it is
                   brought up over a section, then held and brought down in
                   the next, or snapped off
    Anything that moves is a ramp {from, to, start, shape}: it holds `from`
-   until `start` (a fraction of the section: all of it, its second half or
-   its last bar) and then moves to `to` in a straight line or a curve.
+   until `start` (a fraction of the section: all of it, its second half or,
+   least often, its last bar) and then moves to `to` in a line or a curve.
    ========================================================================== */
 function rampAt(r, frac) {
   if (r == null) return null;
@@ -601,18 +619,19 @@ function rampAt(r, frac) {
   if (r.shape === 'exp') u = u * u * u;
   return lerp(r.from, r.to, u);
 }
+const isRamp = (r) => r != null && typeof r === 'object';
 function arrange(song, seed) {
   const rng = rngFrom(seed != null ? seed : nextSeed(song));
   const beat = (...pref) => pref.find((b) => hasBeat(song, b)) || 'a';
   const line = (...pref) => pref.find((l) => hasLine(song, l)) || (hasLine(song, 'main') ? 'main' : null);
-  const starts = (bars) => pick(rng, [0, 0, 0.5, (bars - 1) / bars]);
+  const starts = (bars) => weighted(rng, [0, 0.5, (bars - 1) / bars], [5, 3, 1]); // the gradual ones are favoured
   const ramp = (bars, a, b, shape) => ({ from: a, to: b, start: starts(bars), shape: shape || pick(rng, ['lin', 'exp']) });
   const some = (list, n) => { const pool = list.slice(), out = []; while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]); return out.sort((a, b) => a - b); };
   const fillFor = (b) => { const all = song.fills.map((f, i) => i).filter((i) => song.fills[i]), own = all.filter((i) => song.fills[i].of === b), pool = own.length ? own : all; return pool.length ? pick(rng, pool) : null; };
-  let bars = pick(rng, [4, 8]);
+  const onOf = (sc) => soundingLanes(song.beats[sc.beat]);
   const breakLine = line('c', 'b', 'main');
   const S = [
-    { role: 'intro', bars, beat: beat('a'), line: chance(rng, 0.6) ? line('main') : null, quiet: true },
+    { role: 'intro', bars: pick(rng, [4, 8]), beat: beat('a'), line: chance(rng, 0.85) ? line('main') : null, quiet: true },
     { role: 'groove', bars: 8, beat: beat('a'), line: line('main') },
     { role: 'lift', bars: 8, beat: beat('b', 'a'), line: line('b', 'main') },
     { role: 'break', bars: pick(rng, [4, 8]), beat: beat(pick(rng, ['a', 'b']), 'a'), line: breakLine, quiet: true },
@@ -622,28 +641,44 @@ function arrange(song, seed) {
   ];
   const sw = song.sweep && Math.abs(song.sweep.from - song.sweep.to) > 0.02 ? song.sweep : null;
   const lo = sw ? Math.min(sw.from, sw.to) : 0, hi = sw ? Math.max(sw.from, sw.to) : 0;
+  // drum voices that sit a whole section out. The intro keeps at least half of them.
+  S.forEach((sc) => {
+    const on = onOf(sc), intro = sc.role === 'intro';
+    if (on.length < 2 || !chance(rng, intro ? 0.7 : sc.quiet ? 0.9 : 0.15)) return;
+    const pool = sc.quiet ? on : on.filter((l) => l !== 0);
+    const most = intro ? (sc.line ? Math.floor(on.length / 2) : 1) : pool.length - 1;
+    const n = sc.role === 'break' && chance(rng, 0.25) ? pool.length : rint(rng, 1, Math.max(1, most));
+    if (pool.length) sc.mute = { lanes: some(pool, n), back: chance(rng, 0.5) };
+  });
+  const thin = (sc) => !!(sc && sc.mute && sc.mute.lanes.length * 2 >= onOf(sc).length);
   S.forEach((sc, k) => {
-    const on = soundingLanes(song.beats[sc.beat]), last = k === S.length - 1;
-    // drum voices that sit the whole section out
-    if (on.length > 1 && chance(rng, sc.quiet ? 0.9 : 0.15)) {
-      const pool = sc.quiet ? on : on.filter((l) => l !== 0), n = sc.role === 'break' && chance(rng, 0.25) ? pool.length : rint(rng, 1, Math.max(1, pool.length - 1));
-      if (pool.length) sc.mute = { lanes: some(pool, n), back: chance(rng, 0.5) };
-    }
-    // the end of the phrase: a fill, or a drop-out for part of the last bar
-    const cut = (bar) => {
-      const len = pick(rng, [2, 3, 4, 4, 6, 8, 8, 12]), where = pick(rng, ['start', 'mid', 'end', 'end']);
+    const on = onOf(sc), last = k === S.length - 1;
+    // the ends of the four-bar phrases: a fill, a drop-out for part of the bar, or both
+    const cut = (bar, small) => {
+      const len = small ? pick(rng, [2, 3, 4]) : pick(rng, [2, 3, 4, 4, 6, 8, 8, 12]), where = pick(rng, ['start', 'mid', 'end', 'end']);
       const from = where === 'start' ? 0 : where === 'end' ? 16 - len : rint(rng, 1, 15 - len);
-      return { bar, from, len, lanes: chance(rng, 0.4) || on.length < 2 ? 'all' : some(on, rint(rng, 1, on.length - 1)) };
+      return { bar, from, len, lanes: small ? [pick(rng, on)] : chance(rng, 0.4) || on.length < 2 ? 'all' : some(on, rint(rng, 1, on.length - 1)) };
     };
-    if (!last) {
-      const f = chance(rng, 0.75) ? fillFor(sc.beat) : null;
-      if (f != null) sc.fill = f; else if (on.length && chance(rng, 0.7)) sc.cuts = [cut(sc.bars - 1)];
-      if (sc.bars === 16 && on.length && chance(rng, 0.6)) (sc.cuts = sc.cuts || []).push(cut(7));
+    const bare = []; // fills the arranger can make of the beat itself
+    if (on.includes(0) && on.length > 1) bare.push('kick');
+    if ((on.includes(HAT) || on.includes(OPEN)) && on.some((l) => l !== HAT && l !== OPEN)) bare.push('hats');
+    if (!last && on.length) for (let bar = 3; bar < sc.bars; bar += 4) {
+      const end = bar === sc.bars - 1, gentle = end && thin(S[k + 1]); // no big drop into a section that drops a lot
+      let f = null;
+      if (chance(rng, end ? 0.75 : 0.3)) {
+        f = bare.length && !gentle && chance(rng, 0.2) ? pick(rng, bare) : fillFor(sc.beat);
+        if (f == null && bare.length && !gentle && chance(rng, 0.5)) f = pick(rng, bare);
+      }
+      if (f != null) (sc.fills = sc.fills || []).push({ bar, fill: f });
+      if (typeof f === 'string' || (gentle && f != null)) continue;
+      if (chance(rng, f != null ? 0.3 : end ? 0.7 : sc.bars === 16 && bar === 7 ? 0.6 : 0.2)) (sc.cuts = sc.cuts || []).push(cut(bar, gentle));
     }
     // a low filter most often goes with dropped drums
     if (sw && sc.line && chance(rng, sc.mute ? 0.85 : 0.1)) sc.sweep = last ? { from: hi, to: lo, start: 0, shape: 'lin' } : chance(rng, 0.35) ? lo : ramp(sc.bars, lo, hi);
   });
   if (sw && !S.some((sc) => sc.sweep != null)) { const sc = S.find((x) => x.role === 'break' && x.line) || S.find((x) => x.line); if (sc) sc.sweep = ramp(sc.bars, lo, hi); }
+  // the resonance can rise alongside a moving cutoff
+  for (const sc of S) if (isRamp(sc.sweep) && chance(rng, 0.45)) sc.res = { from: 0, to: 0.15 + Math.round(rng() * 15) / 100, start: sc.sweep.start, shape: sc.sweep.shape };
   // which of the two sounds: held for a section, or morphing into it from the one before
   const sounds = (key, have) => {
     if (!have) return;
@@ -656,6 +691,16 @@ function arrange(song, seed) {
     if (!used) S[4][key] = chance(rng, 0.5) ? ramp(S[4].bars, 0, 1) : 1;
   };
   sounds('bass', !!song.acidAlt); sounds('kit', !!song.kitAlt);
+  // the drive: all of it at the peak, less elsewhere, held or moving there
+  if (song.fx.drive.mix > 0.02) {
+    const want = { intro: 0.4, groove: 0.7, lift: 0.8, break: 0.4, peak: 1, outro: 0.5 };
+    let cur = null;
+    S.forEach((sc) => {
+      const to = clamp(want[sc.role] + (sc.role === 'peak' ? 0 : (rng() - 0.5) * 0.3), 0, 1);
+      if (sc.line) sc.drive = cur != null && Math.abs(to - cur) > 0.1 && chance(rng, 0.6) ? ramp(sc.bars, cur, to) : to;
+      cur = to;
+    });
+  }
   // the echo: up over a section, then held and brought down, or snapped off
   if (song.fx.delay.mix > 0.02) {
     const bring = (k) => {
@@ -671,7 +716,7 @@ function arrange(song, seed) {
   return S;
 }
 const arrBars = (arr) => (arr || []).reduce((a, s) => a + s.bars, 0);
-/* between the two sounds: numbers move, the waveform switches half way */
+/* between the two sounds: every setting moves, the waveform included */
 function morph(a, b, m) {
   if (!b || !(m > 0)) return a;
   if (m >= 1) return b;
@@ -680,7 +725,9 @@ function morph(a, b, m) {
   return o;
 }
 /* what a card loops while it is on the table: its own loop with the other
-   track's most recent one. A fill card loops just the fill's bar. */
+   track's most recent one. A fill card loops just the fill's bar, a
+   second-bar card just that bar. */
+const DEMO_CELLS = Array.from({ length: 16 }, (x, i) => (i % 4 === 0 ? { v: PLAIN_V, n: { s: 7 } } : i % 4 === 2 ? { v: PLAIN_V, n: { s: 14 } } : { r: 1 }));
 function sceneFor(song, card, listen) {
   const t = card ? card.target : {}, id = card ? card.task : null;
   let beat = (listen && listen.beat) || t.beat || song.last.beat, line = (listen && listen.line) || t.line || song.last.line;
@@ -688,8 +735,13 @@ function sceneFor(song, card, listen) {
   if (!song.lines[line]) line = 'main';
   const sc = { bars: song.beats[beat] ? song.beats[beat][0].length / 16 : 1, beat, line };
   if (!card || listen) return sc;
-  if (id === 'fill') { sc.bars = 1; sc.fill = t.index; }
-  if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fill = t.fill; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
+  if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
+  if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
+  // a card for one bar of a beat loops that bar alone
+  if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
+  if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
+  // the bass sound with no bassline yet: two notes, an octave apart, in time with the loop
+  if ((id === 'bass' || id === 'bassAlt') && !hasLine(song, sc.line)) sc.demo = true;
   if (id === 'bassAlt') sc.bass = 1;
   if (id === 'kitAlt') sc.kit = 1;
   if (id === 'delay' || id === 'editLine') sc.echo = 1; // the echo at its most, to set it by
@@ -712,19 +764,26 @@ function planSong(song, opts = {}) {
   for (const sc of secs) {
     const n = sc.bars * 16, at = (i) => t0 + i * dur + swingOffset(i, song.swing, dur);
     const lanes = song.beats[sc.beat] || song.beats.a;
-    const fill = sc.fill != null && song.fills[sc.fill] ? song.fills[sc.fill].lanes : null;
-    const mute = sc.mute, cuts = sc.cuts || [];
+    const fillAt = {}; // bar -> the player's fill ({lanes}) or one made of the beat ({only: the lanes that play})
+    for (const f of sc.fills || []) {
+      if (f.fill === 'kick') fillAt[f.bar] = { only: [0] };
+      else if (f.fill === 'hats') fillAt[f.bar] = { only: [HAT, OPEN] };
+      else if (song.fills[f.fill]) fillAt[f.bar] = { lanes: song.fills[f.fill].lanes };
+    }
+    const mute = sc.mute, cuts = sc.cuts || [], shift = sc.shift || 0;
     if (lanes) {
       const hats = [];
       lanes.forEach((lane, li) => {
         const A = song.kit.voices[li], B = song.kitAlt ? song.kitAlt.voices[li] : null;
         for (let i = 0; i < n; i++) {
-          const inFill = fill && i >= n - 16, bar = Math.floor(i / 16), j = i % 16;
-          if (mute && mute.lanes.includes(li) && !(inFill && mute.back)) continue;
+          const bar = Math.floor(i / 16), j = i % 16, fl = fillAt[bar];
+          if (fl && fl.only) { if (!fl.only.includes(li)) continue; }
+          else if (mute && mute.lanes.includes(li) && !(fl && mute.back)) continue;
           if (cuts.some((c) => c.bar === bar && j >= c.from && j < c.from + c.len && (c.lanes === 'all' || c.lanes.includes(li)))) continue;
-          const st = inFill ? fill[li][j] : lane[i % lane.length];
+          const st = fl && fl.lanes ? fl.lanes[li][j] : lane[(i + shift) % lane.length];
           if (!isHit(st)) continue;
           const ev = { t: at(i), track: 'drums', lane: li, v: st.v, P: morph(A, B, B ? rampAt(sc.kit, i / n) || 0 : 0) };
+          if (li === HAT || li === OPEN) { const h = hatFeel(song.hats, j); ev.v = Math.max(0.05, st.v * h.v); ev.len = h.len; }
           events.push(ev);
           if (li === HAT || li === OPEN) hats.push(ev);
         }
@@ -732,17 +791,21 @@ function planSong(song, opts = {}) {
       hats.sort((a, b) => a.t - b.t); // the next hat cuts an open one short
       hats.forEach((e, k) => { if (e.lane === OPEN && hats[k + 1]) e.choke = hats[k + 1].t - e.t; });
     }
-    const cells = sc.line ? song.lines[sc.line] || song.lines.main : null;
+    let cells = sc.line ? song.lines[sc.line] || song.lines.main : null;
+    if (sc.demo && !cellsNotes(cells)) cells = DEMO_CELLS;
     if (cells) {
       let open = null;
       for (let i = 0; i < n; i++) {
         const st = cells[i % 16], t = at(i);
         if (!isHit(st)) { if (open) { open.dur = t - open.t; open = null; } continue; }
         const midi = degreeMidi(song.key, song.scale, st.n.s, BASS_BASE);
-        if (open && st.tie) { (open.bends = open.bends || []).push({ dt: t - open.t, midi }); continue; } // a slide: no new strike
+        if (open && st.tie) { (open.bends = open.bends || []).push({ dt: t - open.t, midi, v: st.v }); continue; } // a slide: no new strike
         if (open) open.dur = t - open.t;
-        const P0 = morph(song.acid, song.acidAlt, song.acidAlt ? rampAt(sc.bass, i / n) || 0 : 0), cut = rampAt(sc.sweep, i / n);
-        open = { t, track: 'bass', v: st.v, midi, dur, tempo: song.tempo, echo: rampAt(sc.echo, i / n) || 0, P: cut == null ? P0 : Object.assign({}, P0, { cutoff: cut }) };
+        // the sound at this strike: between the two sounds, then the filter's own movement on top
+        let P = morph(song.acid, song.acidAlt, song.acidAlt ? rampAt(sc.bass, i / n) || 0 : 0);
+        const cut = rampAt(sc.sweep, i / n), res = rampAt(sc.res, i / n), drive = rampAt(sc.drive, i / n);
+        if (cut != null || res) { P = Object.assign({}, P); if (cut != null) P.cutoff = cut; if (res) P.res = clamp(P.res + res, 0, 1); }
+        open = { t, track: 'bass', v: st.v, midi, dur, tempo: song.tempo, echo: rampAt(sc.echo, i / n) || 0, drive: drive == null ? 1 : drive, P };
         events.push(open);
       }
       if (open) open.dur = t0 + n * dur - open.t;
@@ -775,8 +838,17 @@ function driveCurve(amt) {
   CURVES.set(key, c);
   return c;
 }
+/* how much louder the curve makes a signal that peaks around `x`: drive is
+   turned down by this, so more drive is more dirt and not more level */
+function driveGain(amt, x) {
+  const k = 1 + Math.round(clamp(amt, 0, 1) * 40) / 40 * 30;
+  return Math.tanh(k * x) / Math.tanh(k) / x;
+}
 /* when the voice's last source ends, cut it out of the graph */
 const release = (src, node) => { src.onended = () => { try { node.disconnect(); } catch (e) { /* gone */ } }; };
+/* the level each voice sits at going into its drive, for driveGain: set by
+   measuring renders, so that drive leaves the loudness (RMS) where it was */
+const BASS_PEAK = 0.125, DRUM_PEAK = [0.73, 0.5, 0.2, 0.3, 0.6, 0.6];
 class Engine {
   /* opts.only: one track sounds (a stem); opts.dry: no bus compressor */
   constructor(ctx, song, opts = {}) {
@@ -801,7 +873,8 @@ class Engine {
   /* bring every setting in line with the song; nothing is rebuilt */
   update(song) {
     const f = this.fx, dr = song.fx.drive, dl = song.fx.delay, now = this.ctx.currentTime;
-    f.shaper.curve = driveCurve(dr.a); f.dry.gain.value = 1 - dr.mix; f.wet.gain.value = dr.mix;
+    f.shaper.curve = driveCurve(dr.a); this.driveMost = dr.mix; this.driveTrim = 1 / driveGain(dr.a, BASS_PEAK); if (this.drive == null) this.drive = 1;
+    f.dry.gain.value = 1 - this.drive * dr.mix; f.wet.gain.value = this.drive * dr.mix * this.driveTrim;
     this.echoMost = dl.mix * 0.8; if (this.echo == null) this.echo = 0; f.send.gain.value = this.echo * this.echoMost; f.fb.gain.value = 0.15 + clamp(dl.fb, 0, 1) * 0.7;
     f.delay.delayTime.setTargetAtTime(DELAY_STEPS[clamp(dl.time | 0, 0, DELAY_STEPS.length - 1)] * stepDur(song.tempo), now, 0.02);
     f.lp.frequency.value = expMap(dl.tone, 350, 14000); f.hp.frequency.value = expMap(dl.tone, 60, 900);
@@ -811,39 +884,57 @@ class Engine {
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;
-    if (ev.track === 'drums') playDrum(this.ctx, dest, this.noise, ev.lane, ev.P, ev.v, t, ev.choke);
+    if (ev.track === 'drums') playDrum(this.ctx, dest, this.noise, ev.lane, ev.P, ev.v, t, ev.choke, ev.len);
     else {
       // how much of the echo this note feeds: the arranger's amount of the player's most
       if (ev.echo != null) { this.echo = ev.echo; this.fx.send.gain.setTargetAtTime(ev.echo * this.echoMost, t, 0.01); }
+      // and how much of the drive
+      if (ev.drive != null && ev.drive !== this.drive) { this.drive = ev.drive; const m = ev.drive * this.driveMost; this.fx.dry.gain.setTargetAtTime(1 - m, t, 0.01); this.fx.wet.gain.setTargetAtTime(m * this.driveTrim, t, 0.01); }
       playAcid(this.ctx, dest, ev.P, ev.midi, ev.v, t, ev.dur, { tempo: ev.tempo, bends: ev.bends });
     }
   }
 }
-/* the 303: one saw or square, a 24 dB resonant low-pass whose envelope
-   snaps open and decays, a short gate. An accent hits harder, opens the
-   filter further and closes it faster; a slide glides the pitch with the
-   gate held, so the envelope doesn't strike again. One voice at a time. */
+/* the 303: a saw, a square or a blend of the two, a 24 dB resonant low-pass
+   whose envelope snaps open and decays, a short gate. An accent hits
+   harder, opens the filter further and closes it faster; a slide glides the
+   pitch with the gate held, so the envelope doesn't strike again (an accent
+   on a note slid to still pushes the level and the filter). One voice. */
 function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
   const step = stepDur((ev && ev.tempo) || 120), acc = vel >= 0.95 ? P.accent : 0;
-  const o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), amp = ctx.createGain();
-  o.type = P.wave === 'square' ? 'square' : 'sawtooth';
-  o.frequency.setValueAtTime(midiHz(midi), t);
-  if (ev && ev.bends) for (const b of ev.bends) o.frequency.setTargetAtTime(midiHz(b.midi), t + b.dt, 0.018);
+  const w = clamp(typeof P.wave === 'number' ? P.wave : P.wave === 'square' ? 1 : 0, 0, 1);
+  const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), amp = ctx.createGain(), oscs = [];
+  for (const [type, g] of [['sawtooth', (1 - w) * 0.3], ['square', w * 0.22]]) {
+    if (g < 0.003) continue;
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = type; og.gain.value = g;
+    o.frequency.setValueAtTime(midiHz(midi), t);
+    if (ev && ev.bends) for (const b of ev.bends) o.frequency.setTargetAtTime(midiHz(b.midi), t + b.dt, 0.018);
+    o.connect(og); og.connect(f1); oscs.push(o);
+  }
   const base = expMap(P.cutoff, 70, 4500), peak = Math.min(16000, base * (1 + (P.env * 7 + acc * 6)));
   const dec = acc > 0 ? 0.05 + (1 - acc) * 0.1 : 0.06 + P.dec * 0.9;
   for (const f of [f1, f2]) { f.type = 'lowpass'; f.frequency.setValueAtTime(peak, t); f.frequency.setTargetAtTime(base, t + 0.004, dec / 2.5); }
   f1.Q.value = 0.6; f2.Q.value = 1 + P.res * 19 + acc * 4;
-  const lvl = (P.wave === 'square' ? 0.22 : 0.3) * (0.75 + acc * 0.6) / (1 + P.res * 0.6);
+  const lvl = (0.75 + acc * 0.6) / (1 + P.res * 0.6);
   const end = t + Math.max(step * 0.5, dur - step * 0.45);
   amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(lvl, t + 0.003);
-  amp.gain.setTargetAtTime(lvl * 0.7, t + 0.003, 0.25); amp.gain.setTargetAtTime(0, end, 0.006);
-  o.connect(f1); f1.connect(f2); f2.connect(amp); amp.connect(out);
-  o.start(t); o.stop(end + 0.08);
-  release(o, amp);
+  amp.gain.setTargetAtTime(lvl * 0.7, t + 0.003, 0.25);
+  // an accent in the middle of a slide: no new strike, but a push
+  if (ev && ev.bends) for (const b of ev.bends) {
+    if (!(b.v >= 0.95) || !(P.accent > 0)) continue;
+    const tb = t + b.dt, a = P.accent, up = (0.75 + a * 0.6) / (1 + P.res * 0.6);
+    amp.gain.setTargetAtTime(up, tb, 0.004); amp.gain.setTargetAtTime(lvl * 0.7, tb + 0.03, 0.12);
+    for (const f of [f1, f2]) { f.frequency.setTargetAtTime(Math.min(16000, base * (1 + a * 6)), tb, 0.004); f.frequency.setTargetAtTime(base, tb + 0.02, (0.05 + (1 - a) * 0.1) / 2.5); }
+  }
+  amp.gain.setTargetAtTime(0, end, 0.006);
+  f1.connect(f2); f2.connect(amp); amp.connect(out);
+  for (const o of oscs) { o.start(t); o.stop(end + 0.08); }
+  release(oscs[0], amp);
 }
-/* six drum voices: kick, snare, clap, rim shot, closed and open hat. `choke`: seconds until the next hat cuts an open one. */
+/* six drum voices: kick, snare, clap, rim shot, closed and open hat. `choke`:
+   seconds until the next hat cuts an open one; `len` scales a hat's length. */
 let nzPhase = 1;
-function playDrum(ctx, out, noise, lane, P, vel, t, choke) {
+function playDrum(ctx, out, noise, lane, P, vel, t, choke, len) {
   const g = ctx.createGain(); g.connect(out);
   const dec = 0.04 + P.decay * (lane === 0 ? 0.9 : lane === OPEN ? 0.8 : 0.4), tone = P.tone, tune = Math.pow(2, (P.tune - 0.5) * 1.5);
   let life = 0, first = null;
@@ -851,7 +942,7 @@ function playDrum(ctx, out, noise, lane, P, vel, t, choke) {
   const env = (node, lvl, d, shape) => {
     const a = ctx.createGain();
     if (shape) shape(a.gain, lvl * vel); else { a.gain.setValueAtTime(lvl * vel, t); a.gain.exponentialRampToValueAtTime(0.0005, t + d); }
-    if (P.drive > 0.05) { const ws = ctx.createWaveShaper(); ws.curve = driveCurve(P.drive * 0.3); node.connect(ws); ws.connect(a); } else node.connect(a);
+    if (P.drive > 0.01) { const ws = ctx.createWaveShaper(), trim = ctx.createGain(); ws.curve = driveCurve(P.drive * 0.3); trim.gain.value = 1 / driveGain(P.drive * 0.3, DRUM_PEAK[lane]); node.connect(ws); ws.connect(trim); trim.connect(a); } else node.connect(a);
     a.connect(g);
   };
   const nz = (freq, type, q, d) => {
@@ -880,15 +971,16 @@ function playDrum(ctx, out, noise, lane, P, vel, t, choke) {
     });
   } else if (lane === HAT || lane === OPEN) {
     let d = lane === HAT ? 0.02 + dec * 0.12 : 0.12 + dec * 0.8;
-    if (choke != null && choke > 0) d = Math.min(d, Math.max(0.02, choke));
+    if (len != null) d = Math.max(0.012, d * len);
+    if (choke != null && choke > 0) d = Math.min(d, Math.max(0.012, choke));
     env(nz(clamp((6000 + tone * 4000) * tune, 2000, 14000), 'highpass', 0.9, d), lane === HAT ? 0.45 : 0.4, d);
   } else {
-    // a rim shot: a short, hard, pitched click
-    const d = 0.012 + P.decay * 0.07, f0 = 820 * tune;
+    // a rim shot: a short, hard, pitched click, from a low knock to a tick
+    const rt = Math.pow(2, (P.tune - 0.5) * 4.4), d = 0.004 + P.decay * P.decay * 0.11, f0 = 820 * rt;
     const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(f0 * 1.5, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.004);
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.5; f.frequency.value = clamp(f0 * (1.4 + tone * 2.2), 400, 9000); o.connect(f);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.5; f.frequency.value = clamp(f0 * (1.4 + tone * 2.2), 150, 11000); o.connect(f);
     env(f, 0.9, d); keep(o, d);
-    env(nz(3000 + tone * 4000, 'highpass', 0.7, 0.006), 0.35, 0.006);
+    env(nz(2500 + tone * 6000, 'highpass', 0.7, 0.004), 0.3 + tone * 0.4, 0.004);
   }
   if (first) release(first, g);
 }
@@ -939,9 +1031,9 @@ if (typeof module !== "undefined") module.exports = {
   NOTE_NAMES, SCALES, SCALE_NAMES, degreeMidi,
   TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, RUN_CARDS, RUN_SECS, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
-  defaultVoice, defaultAcid, ACID_KNOBS, newSong, hasMaterial,
-  genVoice, genAcid, genAcidBeat, varyBeat, genFill, genDynamics, genAcidLine, mutateLine, genFeel, genOctaves, genKey, genKeys, genName,
+  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, defaultHats, hatHits, hatFeel, newSong, hasMaterial,
+  genVoice, genAcid, genAcidBeat, varyBeat, genFill, genHats, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, swingable, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, keepGoing, serialize, deserialize,
-  arrange, arrBars, rampAt, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
+  arrange, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };
