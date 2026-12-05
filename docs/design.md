@@ -1,5 +1,7 @@
 # Mono — Handoff Brief
 
+> **Revision 9.** A time signature box in the header (5/8 to 4/4 in sixteenths) and a length for each bassline, which phases against the bar. Now and then a card offers an odd way in: an arpeggiator, a picture, a number in binary. Card titles have attitude. Each colour scheme is one look (the card never lighter than the surface), with a dark grey one added and the highlight colour chosen separately. The filter can hold high; a climb goes up to an octave.
+>
 > **Revision 8.** A voice: two more cards (27), one to type a few words and one to choose the steps they are spoken on. A rule-based formant synth says them, as a plain voice or through the 303's oscillator on the bassline's notes, and the arranger chooses the sections. A vocoder and effects on the plain voice are to come.
 >
 > **Revision 7.** A cowbell in the kit; only a closed hat cuts an open one. A master card near the end (glue and a one-knob smile curve). A look sheet in the header: light or dark and five colour schemes. The arranger also varies the loops themselves per section: another drum takes the snare's rhythm, drums borrow the other beat's rhythm, a line becomes a two-bar loop with notes left out of its first bar, two lines are spliced, a line climbs through a build-up, and the bar before a change can lose notes. Drums only wait out a first half in sections that are not full.

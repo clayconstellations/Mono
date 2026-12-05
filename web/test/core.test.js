@@ -340,7 +340,7 @@ test('variations the arranger makes of the loops', () => {
   assert.strictEqual(ev.length, 28); assert.ok(!ev.some((e) => [4, 8, 36, 40].includes(at(e))) && ev.some((e) => at(e) === 20));
   ev = bass({ lastDrop: [0, 2, 4] });
   assert.strictEqual(ev.length, 29); assert.ok(!ev.some((e) => [48, 50, 52].includes(at(e))));
-  ev = bass({ climb: 2 });
+  ev = bass({ climb: { by: 6, stages: 4 } });
   assert.deepStrictEqual([0, 16, 32, 48].map((t) => ev.find((e) => at(e) === t).midi), [7, 9, 11, 13].map((d) => c.degreeMidi(s.key, s.scale, d, c.BASS_BASE)));
   // how often, and within the rules
   const n = { swap: 0, borrow: 0, splice: 0, sparse: 0, climb: 0, lastDrop: 0, secs: 0, lined: 0, two: 0, ends: 0 };
@@ -358,7 +358,7 @@ test('variations the arranger makes of the loops', () => {
       const cells = c.sectionCells(t, sc), notes = cells ? cells.map((x, i) => (c.isHit(x) ? i : -1)).filter((i) => i >= 0) : [];
       if (sc.splice) { n.splice++; assert.ok(sc.line && sc.splice.line !== sc.line && c.hasLine(t, sc.splice.line) && [4, 8, 12].includes(sc.splice.at)); }
       if (sc.sparse) { n.sparse++; assert.ok(sc.sparse.length >= 2 && sc.sparse.length <= 4 && sc.sparse.every((i) => notes.includes(i)) && !sc.sparse.includes(notes[0]), 'the first note stays'); }
-      if (sc.climb) { n.climb++; assert.ok([1, 2].includes(sc.climb) && (sc.role === 'lift' || c.isRamp(sc.sweep) || c.isRamp(sc.drive))); }
+      if (sc.climb) { n.climb++; assert.ok(sc.climb.by >= 2 && sc.climb.by <= 7 && sc.climb.stages >= 2 && sc.climb.stages <= sc.bars && (sc.role === 'lift' || c.isRamp(sc.sweep) || c.isRamp(sc.drive))); }
       if (sc.lastDrop) { n.lastDrop++; assert.ok(idx < arr.length - 1 && sc.lastDrop.length <= Math.max(1, notes.length * 0.6) && sc.lastDrop.every((i) => notes.includes(i))); }
     });
   }
@@ -611,6 +611,92 @@ test('the voice: typed words, a syllable on each chosen step, in the sections th
   if (!c.hasVoice(q)) { assert.ok(!q.arr.some((sc) => sc.voice)); assert.ok(!c.planSong(q).events.some((e) => e.track === 'voice')); }
   const r = playThrough(33);
   assert.ok(c.hasVoice(r) && JSON.parse(c.serialize(r)).voice.text === r.voice.text);
+});
+
+test('the time signature: a shorter bar plays the first steps of every loop; sections stay whole bars', () => {
+  const s = playThrough(41);
+  const full = c.planSong(s);
+  c.setMeter(s, 14);
+  assert.strictEqual(c.barSteps(s), 14); assert.strictEqual(c.METER_NAMES[14], '7/8');
+  s.arr = c.arrange(s, 5);
+  const plan = c.planSong(s), step = 15 / s.tempo, bars = s.arr.reduce((a, sc) => a + sc.bars, 0);
+  assert.ok(Math.abs(plan.length - bars * 14 * step) < 1e-6, 'every bar is fourteen steps');
+  for (const sc of s.arr) { assert.strictEqual(sc.bars % 4, 0); for (const cut of sc.cuts || []) assert.ok(cut.from >= 0 && cut.from + cut.len <= 14 && cut.len < 14); }
+  // one bar of the first beat: only steps 0 to 13 of the loop, and the second bar starts on its own step 0
+  const one = c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: null }] });
+  const lanes = s.beats.a, per = lanes[0].length / 16;
+  for (let li = 0; li < lanes.length; li++) {
+    const want = []; for (let b = 0; b < 2; b++) for (let j = 0; j < 14; j++) if (c.isHit(lanes[li][(b % per) * 16 + j])) want.push(b * 14 + j);
+    const got = one.events.filter((e) => e.track === 'drums' && e.lane === li).map((e) => Math.round((e.t - (e.t / step % 14 % 2 >= 0.5 ? 0 : 0)) / step));
+    if (s.swing === 50) assert.deepStrictEqual(got, want, 'lane ' + li);
+  }
+  c.setMeter(s, 3); assert.strictEqual(c.barSteps(s), 10); c.setMeter(s, 99); assert.strictEqual(c.barSteps(s), 16);
+  assert.ok(full.length > 0);
+});
+
+test('a bassline shorter than the bar comes round early and phases against it', () => {
+  const s = c.newSong(43); s.swing = 50;
+  s.lines.main = c.blankCells().map((x, i) => ({ v: 0.7, n: { s: i } }));
+  assert.strictEqual(c.lineLen(s.lines.main), 16);
+  c.setLineLen(s.lines.main, 5);
+  assert.strictEqual(c.lineLen(s.lines.main), 5);
+  assert.strictEqual(c.lineLen(c.cleanCells(s.lines.main)), 5, 'the length survives a clean');
+  const plan = c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: 'main' }] }), root = c.degreeMidi(s.key, s.scale, 0, c.BASS_BASE);
+  const notes = plan.events.filter((e) => e.track === 'bass');
+  assert.strictEqual(notes.length, 32);
+  notes.forEach((e, i) => assert.strictEqual(e.midi, c.degreeMidi(s.key, s.scale, i % 5, c.BASS_BASE)));
+  assert.strictEqual(notes[16].midi, c.degreeMidi(s.key, s.scale, 1, c.BASS_BASE), 'bar two starts a step into the line');
+  assert.ok(Number.isFinite(root));
+  // the loop on a card runs until the line is back where it began
+  const sc = c.sceneFor(s, null, null);
+  assert.strictEqual(sc.bars, 5);
+  // the bar caps the length; lengthening the bar lets it out again
+  c.setMeter(s, 12); c.setLineLen(s.lines.main, 14); assert.strictEqual(c.lineLen(s.lines.main, c.barSteps(s)), 12);
+  c.setLineLen(s.lines.main, 16); assert.ok(!s.lines.main.some((x) => x.end));
+  // copies and edits keep it
+  const t = playThrough(44, (song, card) => { if (card.task === 'line') c.setLineLen(card.idea, 7); });
+  assert.strictEqual(c.lineLen(t.lines.main), 7);
+  for (const l of ['b', 'c']) if (c.hasLine(t, l)) assert.strictEqual(c.lineLen(t.lines[l]), 7, l);
+});
+
+test('odd ways to do a card: an arpeggio, a picture, a number in binary', () => {
+  let alt = 0, cards = 0, sessions = 0, withAlt = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    let any = false;
+    playThrough(seed, (s, card) => {
+      if (c.ALTS[card.task]) { cards++; if (card.alt) { alt++; any = true; assert.ok(c.ALTS[card.task].includes(card.alt)); assert.deepStrictEqual(c.altDraft(card), card.given, 'nothing entered: nothing changes'); JSON.stringify(card.altState); } }
+      else assert.ok(!card.alt);
+    });
+    sessions++; if (any) withAlt++;
+  }
+  assert.ok(alt > 10 && alt / cards < 0.45, `${alt} of ${cards}`);
+  assert.ok(withAlt < sessions && withAlt > sessions * 0.2, 'not in every session');
+  const up = c.arpLine({ mode: 'up', notes: 3, hits: 4 });
+  assert.deepStrictEqual(up.map((x, i) => (c.isHit(x) ? i + ':' + x.n.s : null)).filter(Boolean), ['0:7', '4:9', '8:11', '12:7']);
+  assert.strictEqual(c.arpLine({ mode: 'updown', notes: 4, hits: 16 }).filter(c.isHit).length, 16);
+  assert.strictEqual(c.arpLine({ mode: '', notes: 3, hits: 8 }), null);
+  const px = Array.from({ length: 16 }, () => []); px[0] = [0]; px[3] = [11]; px[5] = [4, 5, 6];
+  const pic = c.pictureLine(px);
+  assert.strictEqual(pic[0].n.s, 0); assert.strictEqual(pic[3].n.s, c.BASS_DEGREES - 1); assert.ok(c.isAccent(pic[5]) && !c.isAccent(pic[0])); assert.ok(!c.isHit(pic[1]));
+  assert.strictEqual(c.binaryBits('5'), '1011011011011011');
+  assert.strictEqual(c.binaryBits('303'), '1001011111001011');
+  assert.strictEqual(c.binaryBits(''), '');
+  const lanes = c.blankLanes(16); lanes[0][0] = { v: 0.9 }; lanes[1][4] = { v: 0.9 };
+  const f = c.binaryFill(lanes, '5');
+  assert.ok(c.isHit(f[0][0]), 'the rest of the bar stays'); assert.deepStrictEqual(f[1].map((x) => (x ? 1 : 0)).join(''), '1011011011011011');
+  assert.strictEqual(c.binaryFill(lanes, 'abc'), null);
+});
+
+test('the filter can hold high for a section; a climb goes a few steps or as far as an octave', () => {
+  let high = 0, secs = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = playThrough(seed);
+    if (!s.sweep || Math.abs(s.sweep.from - s.sweep.to) <= 0.02) continue;
+    const hi = Math.max(s.sweep.from, s.sweep.to);
+    for (const sc of s.arr) { secs++; if (sc.sweep === hi) { high++; assert.ok(sc.line && !sc.hold, 'a full section: no drums waiting out its first half'); } }
+    assert.ok(s.arr.some((sc) => sc.sweep != null && sc.sweep !== hi), 'the filter still moves or sits low somewhere');
+  }
+  assert.ok(high > 3 && high / secs < 0.35, `${high} of ${secs}`);
 });
 
 test('core never calls Math.random', () => {

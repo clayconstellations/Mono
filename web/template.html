@@ -19,49 +19,34 @@
      cyan     playing now (the playhead)          (--now)
    Category colours (--c-*) stay clear of both. */
 :root {
-  --bg: #E3E6EB; --panel: #F4F6F9; --well: #D8DDE5; --felt: #D6DBE3;
-  --ink: #101521; --muted: #556076; --edge: #A9B3C3; --shadow: #A9B1C0;
-  --cap-hi: #FFFFFF; --cap-lo: #E3E7EE; --track: rgba(16,21,33,.12);
+  --bg: #D9DDE4; --panel: #CDD2DB; --well: #BCC3CF; --felt: #C5CBD5;
+  --ink: #101521; --muted: #4C566B; --edge: #96A0B2; --shadow: #959DAD;
+  --cap-hi: #F4F6F9; --cap-lo: #DCE0E7; --track: rgba(16,21,33,.14);
   --now: #0092B8; --hold: #F2C200; --on-ink: #15120A;
   --c-sound: #7C5CE6; --c-rhythm: #E0582E; --c-pitch: #2E9E68; --c-structure: #4F6FE0;
   --c-movement: #D9466F; --c-mix: #6F7A92; --c-song: #C0661A; --c-judge: #3A4256;
-  --face: #FBFCFE;
+  --face: #CDD2DB;
   --font-head: 'Oxanium', 'Eurostile', system-ui, sans-serif;
   --font-ui: 'Chakra Petch', 'Eurostile', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   box-sizing: border-box;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #070A10; --panel: #0C111B; --well: #0E1320; --felt: #0A0E17;
-    --ink: #E4E9F3; --muted: #8590A8; --edge: #2B3650; --shadow: #000;
-    --cap-hi: #1E2638; --cap-lo: #141B29; --track: rgba(255,255,255,.08);
-    --now: #3BE0FF; --hold: #FFD21F;
-    --c-sound: #A98BFF; --c-rhythm: #FF7D52; --c-pitch: #5FD39A; --c-structure: #7F9BFF;
-    --c-movement: #FF6B91; --c-mix: #A9B2C8; --c-song: #FFA040; --c-judge: #C4BFDD;
-    --face: #111827;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #070A10; --panel: #0C111B; --well: #0E1320; --felt: #0A0E17;
-  --ink: #E4E9F3; --muted: #8590A8; --edge: #2B3650; --shadow: #000;
-  --cap-hi: #1E2638; --cap-lo: #141B29; --track: rgba(255,255,255,.08);
-  --now: #3BE0FF; --hold: #FFD21F;
+/* ---------- colour schemes: one look each. The card is never lighter than
+   the surface around it. The colour that means "on" (--hold) is the scheme's
+   own until the player picks one in the look sheet. ---------- */
+:root[data-scheme="dark"] {
+  --bg: #2A2B2E; --panel: #1A1B1D; --well: #111213; --felt: #222326; --face: #1A1B1D;
+  --ink: #E9EAEA; --muted: #9EA3A9; --edge: #47494D; --shadow: #000;
+  --cap-hi: #3A3C40; --cap-lo: #2A2C2F; --track: rgba(255,255,255,.09);
+  --now: #3BE0FF; --hold: #FFD21F; --on-ink: #15120A;
   --c-sound: #A98BFF; --c-rhythm: #FF7D52; --c-pitch: #5FD39A; --c-structure: #7F9BFF;
   --c-movement: #FF6B91; --c-mix: #A9B2C8; --c-song: #FFA040; --c-judge: #C4BFDD;
-  --face: #111827;
   color-scheme: dark;
 }
-/* ---------- colour schemes: a tint for the surface and the colour that means "on" ---------- */
-:root[data-scheme="pink"] { --bg: #F3CDE0; --panel: #FBE6F0; --well: #EBBDD4; --felt: #EDC3D8; --face: #FFF4F9; --edge: #C98BAB; --shadow: #C48AA8; --cap-hi: #FFFFFF; --cap-lo: #F6D9E7; --muted: #7A4A63; --hold: #FF2E93; --on-ink: #FFFFFF; }
-:root[data-scheme="pink"][data-theme="dark"] { --bg: #14060E; --panel: #1D0A15; --well: #210C18; --felt: #180811; --face: #26101D; --edge: #5E2B47; --shadow: #000; --cap-hi: #3A1A2C; --cap-lo: #28101E; --muted: #B787A0; --hold: #FF4FA3; --on-ink: #1A0410; }
-:root[data-scheme="yellow"] { --bg: #F0D84A; --panel: #FAEB8C; --well: #E3C93A; --felt: #E8CF40; --face: #FFF7C7; --edge: #A8922A; --shadow: #A38E22; --cap-hi: #FFFDF0; --cap-lo: #F5E383; --muted: #5F5412; --hold: #15120A; --on-ink: #FFD21F; }
-:root[data-scheme="yellow"][data-theme="dark"] { --bg: #0E0B00; --panel: #171200; --well: #1B1602; --felt: #120E00; --face: #201A04; --edge: #5C4D0E; --shadow: #000; --cap-hi: #332A08; --cap-lo: #221C04; --ink: #FFF3B0; --muted: #B3A45A; --hold: #FFD21F; --on-ink: #15120A; }
-:root[data-scheme="acid"] { --bg: #C3EE38; --panel: #E2F99A; --well: #B2DC28; --felt: #B9E22E; --face: #F4FFCC; --edge: #7FA31C; --shadow: #7B9E18; --cap-hi: #FBFFEA; --cap-lo: #DCF58C; --muted: #45590C; --hold: #10160A; --on-ink: #B8FF1F; }
-:root[data-scheme="acid"][data-theme="dark"] { --bg: #040900; --panel: #091102; --well: #0B1503; --felt: #060C01; --face: #0F1B05; --edge: #35561A; --shadow: #000; --cap-hi: #1D300C; --cap-lo: #132006; --ink: #E2FFA6; --muted: #8FB05A; --hold: #B8FF1F; --on-ink: #0A1400; }
-:root[data-scheme="tb"] { --bg: #C4C7CA; --panel: #DADCDE; --well: #B4B8BC; --felt: #BBBFC2; --face: #E6E7E8; --edge: #878D93; --shadow: #81868C; --cap-hi: #F6F6F4; --cap-lo: #D2D4D3; --ink: #17191C; --muted: #4E545B; --hold: #E8452C; --on-ink: #FFFFFF; }
-:root[data-scheme="tb"][data-theme="dark"] { --bg: #17191B; --panel: #212427; --well: #1B1D20; --felt: #1A1C1E; --face: #2B2E32; --edge: #53595F; --shadow: #000; --cap-hi: #3F4348; --cap-lo: #2E3135; --ink: #E9EAEA; --muted: #A1A7AD; --hold: #FF5A3C; --on-ink: #1A0500; }
+:root[data-scheme="pink"] { --bg: #F5B5D3; --panel: #EFA4C8; --face: #EFA4C8; --well: #E08DB6; --felt: #E99CC1; --edge: #B4648D; --shadow: #B0608A; --cap-hi: #FFE9F3; --cap-lo: #F8C6DD; --ink: #2A0A1B; --muted: #6A3050; --hold: #C4005F; --on-ink: #FFFFFF; --c-movement: #B01E50; --c-rhythm: #B8401C; }
+:root[data-scheme="yellow"] { --bg: #F2D62E; --panel: #EACA1C; --face: #EACA1C; --well: #D4B50C; --felt: #DFC015; --edge: #9A8206; --shadow: #957E08; --cap-hi: #FFF6B8; --cap-lo: #F6E05C; --ink: #15120A; --muted: #564A06; --hold: #15120A; --on-ink: #FFD21F; --c-song: #8A4406; --c-pitch: #1C7A4C; }
+:root[data-scheme="acid"] { --bg: #BDEB2A; --panel: #AFDF1A; --face: #AFDF1A; --well: #9AC90C; --felt: #A5D414; --edge: #6C9206; --shadow: #698E06; --cap-hi: #EEFFB0; --cap-lo: #CBF154; --ink: #10160A; --muted: #3C4F08; --hold: #10160A; --on-ink: #B8FF1F; --c-pitch: #14693E; }
+:root[data-scheme="tb"] { --bg: #C9CCCF; --panel: #BCC0C3; --face: #BCC0C3; --well: #A9AEB2; --felt: #B3B7BB; --edge: #7C8288; --shadow: #787E84; --cap-hi: #F1F1EF; --cap-lo: #D4D6D5; --ink: #17191C; --muted: #454B52; --hold: #E8452C; --on-ink: #FFFFFF; }
 html, body { height: 100%; }
 *, *::before, *::after { box-sizing: inherit; }
 body {
@@ -215,7 +200,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .mutekeys .cap.muted i { background: transparent; border: 1.5px dashed currentColor; }
 /* sixteen step columns: the bass sequencer, and what is set per step */
 .seq { display: grid; gap: 6px; width: 100%; max-width: 420px; }
-.sliders { position: relative; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
+.sliders { position: relative; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; height: min(300px, 34vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
 .seq.ref .sliders { height: min(190px, 26vh); cursor: default; }
 .scol { position: relative; border-radius: 4px; background: var(--well); border: 1px solid var(--edge); overflow: hidden; }
 .scol.beat { border-color: var(--muted); }
@@ -226,6 +211,17 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .scol.flag b { background: var(--hold); height: calc(100% / 9); margin-bottom: calc(-100% / 36); }
 .scol.flag i { opacity: .5; }
 .scol.now { box-shadow: 0 0 0 2px var(--now); }
+/* steps the bar doesn't reach, and steps past the end of a shorter line */
+.cell.out, .bar.out, .scol.out, .picture i.out, .gates.bits i.out { opacity: .13; pointer-events: none; }
+.scol.past { opacity: .4; }
+/* a picture to draw: sixteen columns, twelve rows */
+.picture { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; width: 100%; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.picture i { border-radius: 3px; background: var(--well); border: 1px solid var(--edge); }
+.picture i.on { background: var(--hold); border-color: transparent; }
+.gates.bits { width: 100%; max-width: 360px; margin-top: 14px; }
+.gates.bits i { height: 30px; border-radius: 5px; background: var(--well); border: 1px solid var(--edge); display: grid; place-items: center; font: 700 12px/1 var(--font-mono); font-style: normal; color: var(--muted); }
+.gates.bits i.beat { border-color: var(--muted); }
+.gates.bits i.on { background: var(--hold); color: var(--on-ink); border-color: transparent; }
 .rootline { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--cc) 55%, transparent); pointer-events: none; }
 .gates { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
 .cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 0 2px 0 var(--shadow); color: var(--muted); }
@@ -353,6 +349,8 @@ body.typing .card { grid-template-rows: auto auto auto; }
 .sheet .cap.sw i { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--edge); }
 .sheet .cap.sw.lit { background: var(--face); border-color: var(--hold); box-shadow: 0 0 0 2px var(--hold); }
 .sheet .row.swatches { gap: 8px; }
+.sheet .row.swatches.hi .cap.sw { width: 38px; height: 38px; }
+.sheet .row.swatches.hi .cap.sw i { width: 20px; height: 20px; border-radius: 4px; }
 .sheet h3 { margin: 0; font: 700 22px/1 var(--font-head); letter-spacing: .14em; text-transform: uppercase; }
 .end .path { flex-wrap: wrap; height: auto; max-width: 300px; justify-content: center; }
 .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--panel); border: 1.5px solid var(--edge); border-radius: 10px; padding: 8px 14px; font: 600 12px/1 var(--font-mono); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
@@ -368,6 +366,7 @@ body.typing .card { grid-template-rows: auto auto auto; }
     </button>
     <div id="tempoOut" class="readout"><b>124</b><span>BPM</span></div>
     <div id="swingOut" class="readout"><b>50</b><span>SWING</span></div>
+    <div id="meterOut" class="readout"><b>4/4</b><span>TIME</span></div>
     <div class="spacer"></div>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
@@ -401,17 +400,22 @@ body.typing .card { grid-template-rows: auto auto auto; }
 </div>
 <div class="sheet" id="look" role="dialog" aria-label="Look">
   <div class="panel">
-    <div class="row">
-      <button class="cap" type="button" id="modeBtn" aria-label="Light or dark" title="Light or dark">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
-      </button>
-    </div>
     <div class="row swatches">
       <button class="cap sw" type="button" data-scheme="console" aria-label="Console" title="Console"><i style="background:#8D97AA"></i></button>
+      <button class="cap sw" type="button" data-scheme="dark" aria-label="Dark grey" title="Dark grey"><i style="background:#1A1B1D"></i></button>
       <button class="cap sw" type="button" data-scheme="pink" aria-label="Pink" title="Pink"><i style="background:#FF4FA3"></i></button>
       <button class="cap sw" type="button" data-scheme="yellow" aria-label="Yellow" title="Yellow"><i style="background:#FFD21F"></i></button>
       <button class="cap sw" type="button" data-scheme="acid" aria-label="Acid green" title="Acid green"><i style="background:#A8F01A"></i></button>
       <button class="cap sw" type="button" data-scheme="tb" aria-label="Silver box" title="Silver box"><i style="background:linear-gradient(180deg,#D9DBDD 0 62%,#E8452C 62%)"></i></button>
+    </div>
+    <div class="row swatches hi">
+      <button class="cap sw" type="button" data-hi="yellow" aria-label="Highlight: yellow" title="Highlight: yellow"><i style="background:#FFD21F"></i></button>
+      <button class="cap sw" type="button" data-hi="pink" aria-label="Highlight: pink" title="Highlight: pink"><i style="background:#FF2E93"></i></button>
+      <button class="cap sw" type="button" data-hi="acid" aria-label="Highlight: acid green" title="Highlight: acid green"><i style="background:#B8FF1F"></i></button>
+      <button class="cap sw" type="button" data-hi="red" aria-label="Highlight: red" title="Highlight: red"><i style="background:#FF5A3C"></i></button>
+      <button class="cap sw" type="button" data-hi="violet" aria-label="Highlight: violet" title="Highlight: violet"><i style="background:#9B6BFF"></i></button>
+      <button class="cap sw" type="button" data-hi="white" aria-label="Highlight: white" title="Highlight: white"><i style="background:#FFFFFF"></i></button>
+      <button class="cap sw" type="button" data-hi="black" aria-label="Highlight: black" title="Highlight: black"><i style="background:#15120A"></i></button>
     </div>
   </div>
 </div>
