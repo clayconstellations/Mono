@@ -1,5 +1,7 @@
 # Mono — Handoff Brief
 
+> **Revision 6.** One flow, no run mode; the theme follows the device. Tempo and swing share one card and can always be dragged in the header; the two levels are sliders in the track boxes (no levels card). Only dark scales are offered. The hats' level and length are drawn per step, and the arranger chooses which sections use which. Every section end has a fill, a drop-out or both; drums can wait out the first half of a section; a line can play without its accents.
+>
 > **Revision 5.** Fills up to twice as often (on any fourth bar), with drop-outs allowed on them and kick-only or hat-only fills made by the arranger; nothing drops a lot of drums into a section that drops a lot. The arranger also moves resonance and drive, and favours gradual ramps. One hats card (depth and shape for the hats' level and length) replaces per-hit dynamics; no octave card. The bass waveform is a knob from saw to square. Drive is level-compensated.
 >
 > **Revision 4.** Two beats instead of sparser and busier edits; drop-outs, sound changes and the echo are the arranger's decisions, not cards. Drum sounds on one card, with a second set; tempo is tapped or dragged.

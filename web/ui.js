@@ -130,6 +130,17 @@
     render(); parent.appendChild(b);
     return b;
   }
+  /* a number set by dragging up or down on its box */
+  function dragNum(el, o) {
+    el.tabIndex = 0; el.setAttribute('role', 'slider'); el.setAttribute('aria-label', o.label); el.classList.add('dragnum');
+    let drag = null;
+    const put = (v) => { v = Math.round(clamp(v, o.min, o.max)); if (v !== o.get()) o.set(v); };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, y: e.clientY, from: o.get() }; el.classList.add('active'); });
+    el.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) put(drag.from + (drag.y - e.clientY) / o.px); });
+    const end = (e) => { if (!drag || drag.id !== e.pointerId) return; drag = null; el.classList.remove('active'); if (o.end) o.end(); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); put(o.get() + d); if (o.end) o.end(); });
+  }
   function cap(parent, html, onTap, o = {}) {
     const b = h('button', 'cap' + (o.cls ? ' ' + o.cls : ''), html); b.type = 'button';
     if (o.label) { b.setAttribute('aria-label', o.label); b.title = o.label; }
@@ -261,28 +272,30 @@
   TOOLS.beat = TOOLS.beatB = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
   TOOLS.beat2 = TOOLS.beatB2 = { build: (card, root) => drumGrid(root, card.draft, { bar: 1 }) };
   TOOLS.fill = { build: (card, root) => drumGrid(root, card.draft) };
-  /* the hats' movement: the hat pattern as two rows of bars (how loud each
-     hat is, how long it rings), and for each a depth and a shape */
-  const HAT_ROWS = [['vel', 'velPat', 'v', 'Level'], ['dec', 'decPat', 'len', 'Length']];
+  /* the hats' movement: two rows of sixteen bars to draw on, how loud a hat
+     on each step is and how long it rings. Steps with a hat in this beat are lit. */
+  const HAT_ICON = {
+    vel: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13V9M8 13V6M13 13V3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    len: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3v10h12C9 13 4 10 2 3z" fill="currentColor"/></svg>',
+  };
   TOOLS.hats = {
     build(card, root) {
       const d = card.draft, lanes = song.beats[card.target.beat] || blankLanes(16), bars = lanes[0].length / 16;
       const kind = (j) => { let k = null; for (let b = 0; b < bars; b++) { if (isHit(lanes[OPEN][b * 16 + j])) k = 'open'; else if (isHit(lanes[HAT][b * 16 + j]) && !k) k = 'shut'; } return k; };
-      const rows = HAT_ROWS.map(([, , out]) => {
-        const g = h('div', 'bars hat'); g.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
+      for (const key of ['vel', 'len']) {
+        const row = h('div', 'hatrow', HAT_ICON[key]), g = h('div', 'bars hat'); g.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
+        g.setAttribute('role', 'group'); g.setAttribute('aria-label', key === 'vel' ? 'How loud each hat is' : 'How long each hat rings');
         const cells = [];
         for (let j = 0; j < 16; j++) { const k = kind(j), b = h('div', 'bar' + (j % 4 === 0 ? ' beat' : '') + (k ? '' : ' none') + (k === 'open' ? ' open' : ''), '<i></i>'); b.dataset.step = j; g.appendChild(b); cells.push(b); }
-        root.appendChild(g);
-        return () => cells.forEach((b, j) => { b.firstChild.style.height = (hatFeel(d, j)[out] * 100) + '%'; });
-      });
-      const paint = () => rows.forEach((f) => f());
-      const g = h('div', 'knobgrid small'); g.style.setProperty('--cols', 4);
-      for (const [depth, pat, , label] of HAT_ROWS) {
-        knob(g, { label, value: d[depth], onInput: (v) => { d[depth] = v; paint(); changed(false); }, onEnd: () => changed(true) });
-        knob(g, { label: 'Shape', value: d[pat], min: 0, max: HAT_PATS.length - 1, step: 1, fmt: (v) => v + 1, travel: 150, onInput: (v) => { d[pat] = v; paint(); changed(false); }, onEnd: () => changed(true) });
+        const paint = () => cells.forEach((b, j) => { b.firstChild.style.height = (d[key][j] * 100) + '%'; });
+        let id = null;
+        const at = (e) => { const r = g.getBoundingClientRect(), j = clamp(Math.floor((e.clientX - r.left) / r.width * 16), 0, 15), v = Math.round(clamp(1 - (e.clientY - r.top) / r.height, HAT_MIN, 1) * 100) / 100; if (d[key][j] === v) return; d[key][j] = v; paint(); changed(false); };
+        g.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { g.setPointerCapture(id); } catch (_) {} at(e); });
+        g.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+        const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
+        g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+        paint(); row.appendChild(g); root.appendChild(row);
       }
-      root.appendChild(g);
-      paint();
     },
   };
   /* after the cards: a bar of drums and, for the drum picked on the left, its sound */
@@ -389,28 +402,18 @@
 
   /* ---------- song ---------- */
   TOOLS.key = { build: pickTool((o) => `${NOTE_NAMES[o.key]}<small>${SCALE_NAMES[o.scale]}</small>`, (o) => auditionScale(o)) };
-  /* tempo: tap it, or drag the number */
-  let taps = [];
+  /* tempo and swing: two boxes to drag. The header's readouts do the same at any time. */
+  const HEAD_NUMS = [['tempo', 'BPM', TEMPO_MIN, TEMPO_MAX, 3], ['swing', 'SWING', 50, 75, 7]];
   TOOLS.tempo = {
     build(card, root) {
-      const grid = h('div', 'opts two');
-      const show = () => { num.textContent = card.draft; box.classList.toggle('lit', card.draft !== card.given); };
-      cap(grid, 'TAP', () => {
-        const t = performance.now(); taps = taps.filter((x) => t - x < 2500); taps.push(t);
-        if (taps.length >= 3) { const gaps = taps.slice(1).map((x, i) => x - taps[i]); card.draft = Math.round(clamp(60000 / (gaps.reduce((a, c) => a + c, 0) / gaps.length), TEMPO_MIN, TEMPO_MAX)); show(); changed(true); }
-      }, { cls: 'opt', label: 'Tap the tempo' });
-      const box = h('div', 'cap opt dragnum', '<span class="mono big"></span><small>BPM</small>'); box.tabIndex = 0; box.setAttribute('role', 'slider'); box.setAttribute('aria-label', 'Tempo');
-      const num = box.firstChild;
-      let drag = null;
-      box.addEventListener('pointerdown', (e) => { e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, y: e.clientY, from: card.draft }; });
-      box.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const v = Math.round(clamp(drag.from + (drag.y - e.clientY) / 3, TEMPO_MIN, TEMPO_MAX)); if (v === card.draft) return; card.draft = v; show(); changed(false); });
-      const end = (e) => { if (!drag || drag.id !== e.pointerId) return; drag = null; changed(true); };
-      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
-      grid.appendChild(box); root.appendChild(grid); show();
+      const grid = h('div', 'opts two'), d = card.draft;
+      for (const [key, label, min, max, px] of HEAD_NUMS) {
+        const box = h('div', 'cap opt' + (d[key] !== card.given[key] ? ' lit' : ''), `<span class="mono big">${d[key]}</span><small>${label}</small>`);
+        dragNum(box, { label, min, max, px, get: () => d[key], set: (v) => { d[key] = v; box.firstChild.textContent = v; box.classList.toggle('lit', v !== card.given[key]); renderHeader(); changed(false); }, end: () => changed(true) });
+        grid.appendChild(box);
+      }
+      root.appendChild(grid);
     },
-  };
-  TOOLS.swing = {
-    build(card, root) { knob(root, { label: 'Swing', value: card.draft, min: 50, max: 75, step: 1, big: true, fmt: (v) => v + '%', travel: 240, onInput: (v) => { card.draft = v; changed(false); }, onEnd: () => changed(true) }); },
   };
   TOOLS.name = {
     build(card, root) {
@@ -443,26 +446,6 @@
       knob(root, { label: 'Cutoff', value: d[key], big: true, travel: 240, onInput: (v) => { d[key] = v; changed(false); }, onEnd: () => changed(true) });
     },
   };
-  TOOLS.levels = {
-    build(card, root) {
-      const g = h('div', 'faders');
-      for (const t of TRACKS) {
-        const d = card.draft[t], col = h('div', 'fader');
-        col.appendChild(h('b', 'fname', TRACK_NAMES[t]));
-        const val = h('span', 'fval', Math.round(d.level * 100));
-        dragBox(col, { label: TRACK_NAMES[t] + ' level', value: d.level, onInput: (v) => { d.level = v; val.textContent = Math.round(v * 100); changed(false); } });
-        col.appendChild(val);
-        knob(col, { label: 'Pan', value: d.pan, min: -1, max: 1, bipolar: true, fmt: (v) => (Math.abs(v) < 0.02 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100)), onInput: (v) => { d.pan = v; changed(false); }, onEnd: () => changed(true) });
-        g.appendChild(col);
-      }
-      // one control for the bus compressor
-      const col = h('div', 'fader glue'); col.appendChild(h('b', 'fname', 'Glue'));
-      knob(col, { label: 'Master', value: card.draft.glue, onInput: (v) => { card.draft.glue = v; changed(false); }, onEnd: () => changed(true) });
-      g.appendChild(col);
-      root.appendChild(g);
-    },
-  };
-
   /* ==========================================================================
      The card on the table
      ========================================================================== */
@@ -470,13 +453,13 @@
      the player makes loops, the app arranges them. */
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
-    tempo: () => 'Set the tempo', key: () => 'Choose the key', swing: () => 'Set the swing', name: () => 'Name the track', levels: () => 'Balance the drums and the bass',
+    tempo: () => 'Set the tempo and the swing', key: () => 'Choose the key', name: () => 'Name the track',
     kit: () => 'Dial in the drum sounds', kitAlt: () => 'Dial in a second set of drum sounds',
     bass: () => 'Dial in the acid bass', bassAlt: () => 'Dial in a second bass sound',
     drive: () => 'Set the drive on the bass at its most', delay: () => 'Set the echo on the bass at its most',
     beat: () => 'Program one bar of drums', beat2: () => 'Change the beat for its second bar',
     beatB: () => 'Program a second, different beat', beatB2: () => 'Change the second beat for its second bar',
-    fill: (c) => `Program a fill to end ${beatOf(c)}`, hats: () => 'Give the hats some movement',
+    fill: (c) => `Program a fill to end ${beatOf(c)}`, hats: () => 'Draw how loud and how long each hat is',
     line: () => 'Write one bar of bassline', line2: () => 'Change the bassline into a second one', line3: () => 'Change the bassline into a third one',
     feel: (c) => `Add accents and slides to ${lineOf(c)}`, transpose: (c) => `Transpose ${lineOf(c)}`,
     sweep: (c) => ((c.draft || c.given).at ? 'Set the filter for the end of the sweep' : 'Set the filter for the start of the sweep'),
@@ -494,11 +477,11 @@
     ensureDraft(card);
     barView = 0;
     const t = TASKS[card.task];
-    const el = h('div', 'card' + (song.mode === 'run' ? ' run' : ''));
+    const el = h('div', 'card');
     el.style.setProperty('--cc', catColor(t.cat));
     el.innerHTML = `<span class="corner">${glyph(t.cat, 24)}</span>
       <h2></h2>
-      <div class="timer"><i></i></div><div class="tool"></div>
+      <div class="tool"></div>
       <div class="cardfoot">
         <button class="cap" id="rerollBtn" type="button" aria-label="Reroll: have this card generate something" title="Reroll"><span class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b class="mono" id="helperCount"></b></button><span></span>
         <button class="cap" id="doneBtn" type="button" aria-label="Done" title="Done"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
@@ -563,7 +546,8 @@
     const body = h('div', 'mapbody');
     const arr = h('div', 'arr');
     (song.arr || []).forEach((sc, k) => {
-      const b = h('button', 'arrsec', `<b class="${sc.mute ? 'mt' : ''}">${sc.beat.toUpperCase()}</b><i>${sc.line ? LINE_NO[sc.line] : '·'}</i><u class="${sc.sweep != null ? 'sw' : ''}"></u>`);
+      const b = h('button', 'arrsec', `<b class="${sc.mute ? 'mt' : ''}">${sc.beat.toUpperCase()}</b><i class="${sc.flat ? 'mt' : ''}">${sc.line ? LINE_NO[sc.line] : '·'}</i><u class="${sc.sweep != null ? 'sw' : ''}"></u>`);
+      if (sc.hold) { const m = h('s', 'hd'); m.style.width = (sc.hold.bars / sc.bars * 100) + '%'; b.appendChild(m); }
       for (const f of sc.fills || []) { const m = h('s', 'fl'); m.style.left = ((f.bar + 1) / sc.bars * 100) + '%'; b.appendChild(m); }
       b.type = 'button'; b.style.flexGrow = sc.bars; b.dataset.sec = k; b.setAttribute('aria-label', `Section ${k + 1}, ${sc.bars} bars`);
       b.addEventListener('click', () => { listen = listen && listen.sec === k ? null : { sec: k }; if (!playing) start(); else replan(true); });
@@ -583,28 +567,39 @@
     key(bs, 'Sweep', 'sweep', {});
     key(bs, 'Sound 2', 'bassAlt', {});
     const sg = row('Track', 'song');
-    for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['swing', 'Swing'], ['levels', 'Levels'], ['name', 'Name']]) key(sg, label, id, {});
+    for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['name', 'Name']]) key(sg, label, id, {});
     el.appendChild(body);
     const foot = h('div', 'cardfoot');
     cap(foot, DIE, () => { song.arr = arrange(song); listen = null; save(true); showMap(false); renderStrip(); replan(true); }, { label: 'Arrange it another way' }).id = 'rerollBtn';
     foot.appendChild(h('span'));
-    if (!song.done) cap(foot, '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>', () => {
-      keepGoing(song); save(true); showCard(true);
-    }, { label: 'Keep going' }).id = 'doneBtn';
     el.appendChild(foot);
     table.innerHTML = ''; table.appendChild(el);
     if (anim && !reduceMotion) { el.classList.add('dealing'); el.addEventListener('animationend', () => el.classList.remove('dealing'), { once: true }); }
   }
 
   /* ---------- header and strip ---------- */
+  /* tempo and swing are always in reach: drag a readout. While their card
+     is on the table the readouts are that card's two numbers. */
+  const headCard = () => (song.current && song.current.task === 'tempo' ? song.current : null);
+  const headVal = (key) => { const c = headCard(); return c ? (c.draft || c.given)[key] : song[key]; };
   function renderHeader() {
-    $('#tempoOut b').textContent = song.tempo;
-    $('#swingOut b').textContent = song.swing;
+    $('#tempoOut b').textContent = headVal('tempo');
+    $('#swingOut b').textContent = headVal('swing');
     const card = song.current;
-    $('#tempoOut').classList.toggle('open', !!card && card.task === 'tempo');
-    $('#swingOut').classList.toggle('open', !!card && card.task === 'swing');
+    $('#tempoOut').classList.toggle('open', !!headCard());
+    $('#swingOut').classList.toggle('open', !!headCard());
     if (cardEl && card) { cardEl.querySelector('#helperCount').textContent = song.helpers; cardEl.querySelector('#rerollBtn').disabled = song.helpers < 1; }
   }
+  for (const [key, label, min, max, px] of HEAD_NUMS) dragNum($('#' + key + 'Out'), {
+    label, min, max, px, get: () => headVal(key),
+    set: (v) => {
+      const c = headCard();
+      if (c) { ensureDraft(c); c.draft[key] = v; changed(false); refreshTool(); }
+      else { if (key === 'tempo') setTempo(song, v); else setSwing(song, v); replan(false); }
+      renderHeader();
+    },
+    end: () => save(),
+  });
   function pathCards(into) {
     into.innerHTML = '';
     const list = song.history.map((x) => ({ cat: x.cat, off: x.skipped }));
@@ -627,6 +622,17 @@
     for (const t of TRACKS) {
       const c = h('div', 'trk' + (card && TASKS[card.task].track === t ? ' target' : '') + (hasMaterial(song, t) ? ' has' : ''));
       c.appendChild(h('b', null, TRACK_NAMES[t]));
+      const vol = h('div', 'vol', '<i></i>'); vol.tabIndex = 0; vol.setAttribute('role', 'slider'); vol.setAttribute('aria-label', TRACK_NAMES[t] + ' level');
+      const show = () => { vol.firstChild.style.width = (song.levels[t].level * 100) + '%'; vol.setAttribute('aria-valuetext', Math.round(song.levels[t].level * 100)); };
+      const put = (v) => { setLevel(song, t, v); show(); if (engine) engine.set(t, audible(t) ? song.levels[t].level : 0, song.levels[t].pan); };
+      let id = null;
+      const at = (e) => { const r = vol.getBoundingClientRect(); put((e.clientX - r.left - 4) / (r.width - 8)); };
+      vol.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { vol.setPointerCapture(id); } catch (_) {} at(e); });
+      vol.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+      const end = (e) => { if (e.pointerId !== id) return; id = null; save(); };
+      vol.addEventListener('pointerup', end); vol.addEventListener('pointercancel', end);
+      vol.addEventListener('keydown', (e) => { const dn = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0; if (!dn) return; e.preventDefault(); put(song.levels[t].level + dn * 0.05); save(); });
+      show(); c.appendChild(vol);
       cap(c, 'M', () => { mon.mute[t] = !mon.mute[t]; replan(false); renderStrip(); }, { cls: 'ms', lit: !!mon.mute[t], label: 'Mute ' + TRACK_NAMES[t] });
       cap(c, 'S', () => { mon.solo[t] = !mon.solo[t]; replan(false); renderStrip(); }, { cls: 'ms', lit: !!mon.solo[t], label: 'Solo ' + TRACK_NAMES[t] });
       tr.appendChild(c);
@@ -785,12 +791,12 @@
     if (playing && sched.plan && actx.state === 'running') { const pos = t - sched.t0; t = sched.t0 + Math.ceil(pos / (step * 2) - 1e-6) * step * 2; } // on the next eighth
     [[0, 7], [2, 14]].forEach(([i, s]) => bassNote(degreeMidi(pv.key, pv.scale, s, BASS_BASE), PLAIN_V, t + i * step, step * 2));
   }
-  /* choosing a key runs its scale up the bass, quickly */
+  /* choosing a key runs its scale up the bass */
   function auditionScale(o) {
     ensureAudio();
     tune(previewSong());
-    const step = 0.085, t = actx.currentTime + 0.02;
-    for (let k = 0; k <= 7; k++) bassNote(degreeMidi(o.key, o.scale, 7 + k, BASS_BASE), k === 7 ? ACCENT_V : PLAIN_V, t + k * step, step);
+    const step = 0.125, t = actx.currentTime + 0.02;
+    for (let k = 0; k <= 7; k++) bassNote(degreeMidi(o.key, o.scale, 7 + k, BASS_BASE), PLAIN_V, t + k * step, step);
   }
   let auditionAt = 0;
   function autoAudition(track, lane) {
@@ -882,15 +888,10 @@
     const card = song && song.current;
     if (!card || document.hidden || finishing) return;
     card.secs = (card.secs || 0) + 0.25;
-    if (song.mode === 'run' && cardEl && !card.revisit) {
-      const left = clamp(1 - card.secs / song.run.secs, 0, 1);
-      cardEl.querySelector('.timer i').style.transform = `scaleX(${left})`;
-      if (left <= 0) finish();
-    }
     if (Math.round(card.secs * 4) % 20 === 0) save();
   }, 250);
-  function newSong2(mode) {
-    song = newSong((Math.random() * 4294967295) >>> 0, mode);
+  function newSong2() {
+    song = newSong((Math.random() * 4294967295) >>> 0);
     song.created = Date.now();
     listen = null; mon.mute = {}; mon.solo = {};
     deal(song); save(true);
@@ -900,14 +901,7 @@
   }
   $('#menuBtn').addEventListener('click', () => $('#menu').classList.add('open'));
   $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').classList.remove('open'); });
-  $('#newOpen').addEventListener('click', () => newSong2('open'));
-  $('#newRun').addEventListener('click', () => newSong2('run'));
-  $('#themeBtn').addEventListener('click', () => {
-    const root = document.documentElement, dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    root.dataset.theme = dark ? 'light' : 'dark';
-    try { localStorage.setItem('mono.theme', root.dataset.theme); } catch (_) {}
-  });
-  try { const t = localStorage.getItem('mono.theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  $('#newOpen').addEventListener('click', () => newSong2());
   let toastT = 0;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1600); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && song) save(true); });
@@ -916,7 +910,7 @@
   /* ---------- start: resume exactly where the song was, mid-card included ---------- */
   (async () => {
     song = await initStore();
-    if (!song) { song = newSong((Math.random() * 4294967295) >>> 0, 'open'); song.created = Date.now(); }
+    if (!song) { song = newSong((Math.random() * 4294967295) >>> 0); song.created = Date.now(); }
     if (!song.current && !song.ended) deal(song);
     save();
     showCard(true);

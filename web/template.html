@@ -94,13 +94,14 @@ header .cap { width: 42px; height: 38px; flex: none; }
 }
 .readout b { font: 700 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .readout span { font: 600 8px/1 var(--font-ui); letter-spacing: .16em; color: var(--muted); }
+.readout.active { border-color: var(--hold); }
 .readout.open { background: var(--hold); border-color: transparent; color: var(--on-ink); }
 .readout.open span { color: var(--on-ink); }
 .spacer { flex: 1 1 0; min-width: 0; }
 /* ---------- the table and its card ---------- */
 .table { position: relative; perspective: 1200px; min-height: 0; display: grid; }
 .card {
-  position: relative; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0;
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0;
   background: var(--face); border: 1.5px solid var(--edge); border-radius: 18px;
   box-shadow: 0 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
   padding: 14px 14px 12px; transform-origin: 50% 60%; backface-visibility: hidden; overflow: hidden;
@@ -108,9 +109,6 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--cc, var(--edge)); }
 .card .corner { position: absolute; top: 15px; left: 13px; width: 24px; height: 24px; color: var(--cc); }
 .card h2 { font: 700 clamp(19px, 5.6vw, 23px)/1.18 var(--font-head); letter-spacing: .01em; margin: 3px 4px 0 34px; min-height: 2.36em; display: flex; align-items: center; text-wrap: balance; }
-.timer { height: 4px; border-radius: 2px; background: var(--track); margin: 8px 6px 0; overflow: hidden; visibility: hidden; }
-.timer i { display: block; height: 100%; width: 100%; background: var(--cc); transform-origin: left; }
-.run .timer { visibility: visible; }
 .tool { min-height: 0; display: grid; align-content: center; justify-items: center; padding: 8px 0; gap: 10px; }
 .cardfoot { display: grid; grid-template-columns: 88px minmax(0, 1fr) 64px; gap: 12px; align-items: center; height: 56px; }
 #doneBtn { width: 64px; height: 50px; border-radius: 14px; }
@@ -280,15 +278,17 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .arrsec b.mt { opacity: .45; }
 .bar.none { opacity: .3; }
 .tool .bars { height: clamp(110px, 44vh - 152px, 260px); }
-.tool .bars.hat { height: clamp(54px, 21vh - 72px, 120px); }
-.bars.hat .bar.none { visibility: visible; opacity: .35; }
-.bars.hat .bar.none i { display: none; }
+.tool .bars.hat { height: clamp(70px, 27vh - 78px, 170px); max-width: none; }
+.hatrow { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; align-items: center; width: 100%; max-width: 420px; color: var(--cc); }
+.bars.hat .bar { cursor: ns-resize; }
+.bars.hat .bar.none { visibility: visible; opacity: .5; }
+.bars.hat .bar.none i { opacity: .45; }
 .bars.hat .bar.open i { background: repeating-linear-gradient(0deg, var(--cc) 0 4px, color-mix(in srgb, var(--cc) 55%, transparent) 4px 7px); }
 .arrsec s.fl { position: absolute; bottom: 3px; width: 5px; height: 5px; margin-left: -8px; border-radius: 50%; background: currentColor; opacity: .55; text-decoration: none; }
 /* the keyboard is up: the card shrinks to what it holds, so Done stays above the keys */
 body.typing .strip { display: none; }
 body.typing .table { align-content: start; }
-body.typing .card { grid-template-rows: auto auto auto auto; }
+body.typing .card { grid-template-rows: auto auto auto; }
 /* ---------- reroll: the one helper, a die and how many are left ---------- */
 #rerollBtn { width: 88px; height: 50px; border-radius: 14px; gap: 9px; font: 700 15px/1 var(--font-mono); }
 .die { width: 26px; height: 26px; border-radius: 6px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; background: #F7F9FC; border: 1px solid var(--edge); }
@@ -299,10 +299,15 @@ body.typing .card { grid-template-rows: auto auto auto auto; }
 /* ---------- strip: listen to the song, and the path of cards ---------- */
 .strip { display: grid; gap: 7px; }
 .tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.trk { display: grid; grid-template-columns: minmax(0, 1fr) 20px 20px; gap: 3px; align-items: center; height: 30px; padding: 0 3px 0 5px; border-radius: 8px; border: 1.5px solid var(--edge); background: var(--well); }
+.trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px 20px; gap: 3px; align-items: center; height: 30px; padding: 0 3px 0 5px; border-radius: 8px; border: 1.5px solid var(--edge); background: var(--well); }
 .trk b { font: 700 11px/1 var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); overflow: hidden; }
 .trk.has b { color: var(--ink); }
 .trk.target { border-color: var(--hold); }
+.vol { position: relative; height: 22px; margin: 0 3px; border-radius: 6px; background: var(--track); overflow: hidden; touch-action: none; cursor: ew-resize; outline: none; }
+.vol i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); opacity: .55; border-radius: 6px 0 0 6px; }
+.vol:focus-visible { box-shadow: 0 0 0 2px var(--hold); }
+.arrsec s.hd { position: absolute; left: 0; top: 0; height: 3px; background: var(--c-rhythm); opacity: .5; border-radius: 6px 0 0 0; text-decoration: none; }
+.arrsec i.mt { opacity: .45; }
 .trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0 2px 0 var(--shadow); }
 .secs { display: flex; gap: 6px; height: 40px; }
 .sec {
@@ -344,8 +349,8 @@ body.typing .card { grid-template-rows: auto auto auto auto; }
       <svg class="ic-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>
       <svg class="ic-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
     </button>
-    <div id="tempoOut" class="readout" title="Tempo"><b>124</b><span>BPM</span></div>
-    <div id="swingOut" class="readout" title="Swing"><b>50</b><span>SWING</span></div>
+    <div id="tempoOut" class="readout"><b>124</b><span>BPM</span></div>
+    <div id="swingOut" class="readout"><b>50</b><span>SWING</span></div>
     <div class="spacer"></div>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
@@ -368,14 +373,8 @@ body.typing .card { grid-template-rows: auto auto auto auto; }
   <div class="panel">
     <h3>Mono</h3>
     <div class="row">
-      <button class="cap" type="button" id="newOpen" aria-label="New song, open" title="New song">
+      <button class="cap" type="button" id="newOpen" aria-label="Start a new track" title="New track">
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7.5 15.5a3.5 3.5 0 1 1 0-7c3 0 6 7 9 7a3.5 3.5 0 1 0 0-7c-3 0-6 7-9 7z"/></svg>
-      </button>
-      <button class="cap" type="button" id="newRun" aria-label="New run: five timed cards" title="Run">
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3h4"/></svg>
-      </button>
-      <button class="cap" type="button" id="themeBtn" aria-label="Light or dark" title="Theme">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
       </button>
     </div>
   </div>
