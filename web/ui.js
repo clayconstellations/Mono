@@ -165,7 +165,8 @@
   };
   const padIcon = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const TOOLS = {};
-  const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Rim', 'Hat', 'Open hat'];
+  const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Rim', 'Hat', 'Open hat', 'Cowbell'];
+  const DRUM_SHORT = ['Kick', 'Snare', 'Clap', 'Rim', 'Hat', 'Open', 'Cow'];
   const BEAT_WORD = { a: 'the beat', b: 'the second beat' };
   const LINE_WORD = { main: 'the bassline', b: 'the second bassline', c: 'the third bassline' };
 
@@ -176,7 +177,7 @@
     for (const [key, label] of DRUM_KNOBS) knob(g, { label, value: voice[key], onInput: (v) => { voice[key] = v; changed(false); autoAudition('drums', lane); }, onEnd: () => changed(true) });
     root.appendChild(g);
   }
-  const KIT_ROWS = [0, 1, 2, RIM, HAT];
+  const KIT_ROWS = [0, 1, 2, RIM, COW, HAT];
   TOOLS.kit = TOOLS.kitAlt = {
     build(card, root) {
       const d = card.draft, box = h('div', 'kit'), head = h('div', 'kitrow kithead', '<span></span>');
@@ -185,7 +186,7 @@
       for (const lane of KIT_ROWS) {
         const row = h('div', 'kitrow'), pads = h('div', 'kitpads');
         for (const l of lane === HAT ? [HAT, OPEN] : [lane]) {
-          const pad = cap(pads, `<b>${l === OPEN ? 'Open' : DRUM_NAMES[l]}</b>`, () => {}, { cls: 'pad', label: 'Hear the ' + DRUM_NAMES[l].toLowerCase() });
+          const pad = cap(pads, `<b>${DRUM_SHORT[l]}</b>`, () => {}, { cls: 'pad', label: 'Hear the ' + DRUM_NAMES[l].toLowerCase() });
           pad.addEventListener('pointerdown', () => auditionDrum(l));
         }
         row.appendChild(pads);
@@ -233,7 +234,7 @@
     for (let b = 0; b < bars; b++) cap(k, String(b + 1), () => { barView = b; refreshTool(); }, { cls: 'sm', lit: b === barView, label: 'Bar ' + (b + 1) });
     root.appendChild(k);
   };
-  const LANE_ORDER = [5, 4, 3, 2, 1, 0];
+  const LANE_ORDER = [OPEN, HAT, COW, RIM, 2, 1, 0];
   /* o.bar: which bar of the loop these sixteen steps are (for the playhead); o.pickLane: lane labels select a drum */
   function drumGrid(root, lanes, o = {}) {
     const len = lanes[0].length;
@@ -253,7 +254,7 @@
     };
     for (const li of LANE_ORDER) {
       const lane = lanes[li];
-      const lbl = h(o.pickLane ? 'button' : 'span', 'lanelbl' + (o.pickLane && li === laneSel ? ' lit' : ''), DRUM_NAMES[li].split(' ')[0]);
+      const lbl = h(o.pickLane ? 'button' : 'span', 'lanelbl' + (o.pickLane && li === laneSel ? ' lit' : ''), DRUM_SHORT[li]);
       if (o.pickLane) { lbl.type = 'button'; lbl.addEventListener('click', () => { laneSel = li; refreshTool(); auditionDrum(li); }); }
       grid.appendChild(lbl);
       for (let j = 0; j < 16; j++) {
@@ -415,6 +416,14 @@
       root.appendChild(grid);
     },
   };
+  /* the master: one knob for the glue, one for the depth of a smile curve */
+  TOOLS.master = {
+    build(card, root) {
+      const g = h('div', 'knobgrid'); g.style.setProperty('--cols', 2); g.style.maxWidth = '300px'; g.style.setProperty('--kd', '96px');
+      fxKnobs(g, card.draft, [['glue', 'Glue'], ['smile', 'Smile']]);
+      root.appendChild(g);
+    },
+  };
   TOOLS.name = {
     build(card, root) {
       const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Name');
@@ -453,7 +462,7 @@
      the player makes loops, the app arranges them. */
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
-    tempo: () => 'Set the tempo and the swing', key: () => 'Choose the key', name: () => 'Name the track',
+    tempo: () => 'Set the tempo and the swing', key: () => 'Choose the key', name: () => 'Name the track', master: () => 'Glue the mix and shape its tone',
     kit: () => 'Dial in the drum sounds', kitAlt: () => 'Dial in a second set of drum sounds',
     bass: () => 'Dial in the acid bass', bassAlt: () => 'Dial in a second bass sound',
     drive: () => 'Set the drive on the bass at its most', delay: () => 'Set the echo on the bass at its most',
@@ -567,7 +576,7 @@
     key(bs, 'Sweep', 'sweep', {});
     key(bs, 'Sound 2', 'bassAlt', {});
     const sg = row('Track', 'song');
-    for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['name', 'Name']]) key(sg, label, id, {});
+    for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['master', 'Master'], ['name', 'Name']]) key(sg, label, id, {});
     el.appendChild(body);
     const foot = h('div', 'cardfoot');
     cap(foot, DIE, () => { song.arr = arrange(song); listen = null; save(true); showMap(false); renderStrip(); replan(true); }, { label: 'Arrange it another way' }).id = 'rerollBtn';
@@ -902,6 +911,23 @@
   $('#menuBtn').addEventListener('click', () => $('#menu').classList.add('open'));
   $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').classList.remove('open'); });
   $('#newOpen').addEventListener('click', () => newSong2());
+  /* the look: light or dark (the device's, until chosen), and a colour scheme */
+  const SCHEMES = ['console', 'pink', 'yellow', 'acid', 'tb'];
+  const look = { mode: null, scheme: 'console' };
+  try { Object.assign(look, JSON.parse(localStorage.getItem('mono.look') || '{}')); } catch (_) {}
+  const darkNow = () => (look.mode ? look.mode === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
+  function applyLook(keep) {
+    const root = document.documentElement;
+    root.dataset.theme = darkNow() ? 'dark' : 'light'; root.dataset.scheme = SCHEMES.includes(look.scheme) ? look.scheme : 'console';
+    for (const b of document.querySelectorAll('#look [data-scheme]')) b.classList.toggle('lit', b.dataset.scheme === root.dataset.scheme);
+    if (keep) { try { localStorage.setItem('mono.look', JSON.stringify(look)); } catch (_) {} }
+  }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyLook(false));
+  $('#lookBtn').addEventListener('click', () => $('#look').classList.add('open'));
+  $('#look').addEventListener('click', (e) => { if (e.target.id === 'look') $('#look').classList.remove('open'); });
+  $('#modeBtn').addEventListener('click', () => { look.mode = darkNow() ? 'light' : 'dark'; applyLook(true); });
+  for (const b of document.querySelectorAll('#look [data-scheme]')) b.addEventListener('click', () => { look.scheme = b.dataset.scheme; applyLook(true); });
+  applyLook(false);
   let toastT = 0;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1600); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && song) save(true); });

@@ -73,8 +73,8 @@ const TRACKS = ['drums', 'bass'];
 const TRACK_NAMES = { drums: 'Drums', bass: 'Bass' };
 const BASS_BASE = 24;
 const BASS_DEGREES = 18; // the step sequencer's range: two and a half octaves of the scale
-const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open'];
-const RIM = 3, HAT = 4, OPEN = 5;
+const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow'];
+const RIM = 3, HAT = 4, OPEN = 5, COW = 6;
 const BEATS = ['a', 'b'];
 const LINES = ['main', 'b', 'c'];
 const TEMPO_MIN = 80, TEMPO_MAX = 160;
@@ -154,12 +154,12 @@ function hatFeel(hats, j, use) {
 function newSong(seed) {
   seed = (seed >>> 0) || 1;
   return {
-    v: 7, seed, rng: seed | 0, plan: buildPlan(),
+    v: 8, seed, rng: seed | 0, plan: buildPlan(),
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
     acid: defaultAcid(), acidAlt: null,
     fx: { drive: { a: 0.5, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
-    levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 } }, glue: 0.25,
+    levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 } }, glue: 0.25, smile: 0,
     beats: { a: null, b: null }, fills: [], hats: defaultHats(),
     lines: { main: null, b: null, c: null }, sweep: null, arr: null,
     last: { beat: 'a', line: 'main' }, seqAt: null,
@@ -187,6 +187,7 @@ function genAcidBeat(rng, dens = rng()) {
     else if (hat === 'sixteenths' || (hat === 'eighths' && i % 2 === 0)) lanes[HAT][i] = { v: i % 4 === 0 ? 0.5 : 0.65 };
     if (i % 4 !== 0 && chance(rng, dens * 0.18)) lanes[RIM][i] = { v: 0.7 };
   }
+  if (chance(rng, 0.25)) for (const i of pick(rng, [[3, 6, 11, 14], [2, 7, 10, 15], [6, 14], [3, 11]])) lanes[COW][i] = { v: 0.7 };
   return lanes;
 }
 /* a second bar: the first with a couple of things moved */
@@ -278,7 +279,7 @@ function buildPlan() {
   add('line', { line: 'main' }); add('line2', { line: 'b' }); add('line3', { line: 'c' });
   for (const l of LINES) add('feel', { line: l });
   add('transpose'); add('sweep');
-  add('name');
+  add('master'); add('name');
   return pts;
 }
 const taskSettled = (song, id) => song.plan.every((p) => p.task !== id || p.state !== 'todo');
@@ -308,6 +309,14 @@ task({
   gen(song, card, rng) { card.given = song.name || ''; card.idea = genName(rng); },
   commit(song, card, res) { song.name = String(res.draft ?? card.given).trim().slice(0, 40); },
 });
+/* the master, near the end: how hard the bus is glued, and a smile curve
+   (lows and highs up, mids down a little) with one depth */
+task({
+  id: 'master', name: 'Master', cat: 'mix', ready: (song) => hasMaterial(song, 'drums') && hasMaterial(song, 'bass'),
+  gen(song, card, rng) { card.given = { glue: song.glue, smile: song.smile || 0 }; card.idea = { glue: Math.round((0.3 + rng() * 0.5) * 100) / 100, smile: Math.round((0.2 + rng() * 0.5) * 100) / 100 }; },
+  commit(song, card, res) { const d = res.draft || card.given; song.glue = clamp(d.glue, 0, 1); song.smile = clamp(d.smile, 0, 1); },
+});
+
 /* ---------- sounds ---------- */
 /* every drum on one card (the hats, closed and open, share one set of
    settings), and a second set on another. The same for the bass. Which
@@ -468,7 +477,7 @@ const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p })
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
 const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, hats: 1.5, transpose: 1.5 };
-const LATE = { name: 5 };
+const LATE = { master: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
   let w;
@@ -566,7 +575,7 @@ function openTask(song, id, target = {}) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 7) throw new Error('not a Mono song');
+  if (!s || s.v !== 8) throw new Error('not a Mono song');
   return s;
 }
 
@@ -586,6 +595,16 @@ function deserialize(text) {
      hats         {vel, len}: which of the hats' drawn movement the section
                   uses (absent: both)
      flat         the bassline plays without its accents
+     swap         {from, to}: another drum (clap, rim or cowbell) takes the
+                  snare's rhythm and the snare sits out
+     borrow       [lanes]: drums that play the other beat's rhythm here
+                  (never putting a kick and a snare on the same step)
+     splice       {line, at}: from step `at` the bar is another bassline
+     sparse       [steps]: the line as a two-bar loop, these notes left out
+                  of the first bar of each pair
+     climb        the line moves up this many scale steps each quarter of
+                  the section (only in a build-up)
+     lastDrop     [steps]: notes left out of the bar before the change
      cuts         drop-outs at the end of a phrase: part of a bar, never all
                   of it ({bar, from, len, lanes | 'all'}); they can land on
                   a fill, and then mostly take out drums that hit there in
@@ -612,6 +631,11 @@ function rampAt(r, frac) {
   return lerp(r.from, r.to, u);
 }
 const isRamp = (r) => r != null && typeof r === 'object';
+/* a section's bassline as sixteen cells, before the per-bar variations */
+function sectionCells(song, sc) {
+  const cells = sc.line ? song.lines[sc.line] || song.lines.main : null, other = sc.splice ? song.lines[sc.splice.line] : null;
+  return cells && other ? cells.map((c, j) => (j >= sc.splice.at ? other[j] : c)) : cells;
+}
 function arrange(song, seed) {
   const rng = rngFrom(seed != null ? seed : nextSeed(song));
   const beat = (...pref) => pref.find((b) => hasBeat(song, b)) || 'a';
@@ -642,10 +666,30 @@ function arrange(song, seed) {
     const n = sc.role === 'break' && chance(rng, 0.25) ? pool.length : rint(rng, 1, Math.max(1, most));
     if (pool.length) sc.mute = { lanes: some(pool, n), back: chance(rng, 0.5) };
   });
-  // keeping a section interesting: some drums wait out its first half
+  // the filter: a low one most often goes with dropped drums
+  S.forEach((sc, k) => {
+    if (sw && sc.line && chance(rng, sc.mute ? 0.85 : 0.1)) sc.sweep = k === S.length - 1 ? { from: hi, to: lo, start: 0, shape: 'lin' } : chance(rng, 0.35) ? lo : ramp(sc.bars, lo, hi);
+  });
+  if (sw && !S.some((sc) => sc.sweep != null)) { const sc = S.find((x) => x.role === 'break' && x.line) || S.find((x) => x.line); if (sc) sc.sweep = ramp(sc.bars, lo, hi); }
+  // the resonance can rise alongside a moving cutoff
+  for (const sc of S) if (isRamp(sc.sweep) && chance(rng, 0.45)) sc.res = { from: 0, to: 0.15 + Math.round(rng() * 15) / 100, start: sc.sweep.start, shape: sc.sweep.shape };
+  // the drive: all of it at the peak, less elsewhere, held or moving there
+  if (song.fx.drive.mix > 0.02) {
+    const want = { intro: 0.4, groove: 0.7, lift: 0.8, break: 0.4, peak: 1, outro: 0.5 };
+    let cur = null;
+    S.forEach((sc) => {
+      const to = clamp(want[sc.role] + (sc.role === 'peak' ? 0 : (rng() - 0.5) * 0.3), 0, 1);
+      if (sc.line) sc.drive = cur != null && Math.abs(to - cur) > 0.1 && chance(rng, 0.6) ? ramp(sc.bars, cur, to) : to;
+      cur = to;
+    });
+  }
+  // a full section: the peak, or the filter or the drive holding high. A build-up: something rising.
+  const full = (sc) => sc.role === 'peak' || (typeof sc.drive === 'number' && sc.drive >= 0.85) || (!!sw && typeof sc.sweep === 'number' && sc.sweep >= hi - 0.05);
+  const buildup = (sc) => sc.role === 'lift' || (isRamp(sc.sweep) && sc.sweep.to > sc.sweep.from) || (isRamp(sc.drive) && sc.drive.to > sc.drive.from);
+  // keeping a section interesting: some drums wait out its first half (never in a full section)
   const BACK = [1, 2];
   S.forEach((sc) => {
-    if (sc.quiet || sc.mute || sc.bars < 8 || !chance(rng, 0.45)) return;
+    if (sc.quiet || sc.mute || sc.bars < 8 || full(sc) || !chance(rng, 0.45)) return;
     const on = onOf(sc), back = on.filter((l) => BACK.includes(l)), tops = on.filter((l) => l !== 0 && !BACK.includes(l));
     let lanes;
     if (chance(rng, 0.5)) lanes = chance(rng, 0.35) || !on.includes(0) ? back : [0].concat(back);
@@ -683,12 +727,7 @@ function arrange(song, seed) {
       // a section never just runs into the next: with no fill, its end always has a drop-out
       if (chance(rng, f != null ? 0.35 : end ? 1 : sc.bars === 16 && bar === 7 ? 0.6 : 0.2)) (sc.cuts = sc.cuts || []).push(cut(bar, gentle, f));
     }
-    // a low filter most often goes with dropped drums
-    if (sw && sc.line && chance(rng, sc.mute ? 0.85 : 0.1)) sc.sweep = last ? { from: hi, to: lo, start: 0, shape: 'lin' } : chance(rng, 0.35) ? lo : ramp(sc.bars, lo, hi);
   });
-  if (sw && !S.some((sc) => sc.sweep != null)) { const sc = S.find((x) => x.role === 'break' && x.line) || S.find((x) => x.line); if (sc) sc.sweep = ramp(sc.bars, lo, hi); }
-  // the resonance can rise alongside a moving cutoff
-  for (const sc of S) if (isRamp(sc.sweep) && chance(rng, 0.45)) sc.res = { from: 0, to: 0.15 + Math.round(rng() * 15) / 100, start: sc.sweep.start, shape: sc.sweep.shape };
   // which of the two sounds: held for a section, or morphing into it from the one before
   const sounds = (key, have) => {
     if (!have) return;
@@ -701,16 +740,6 @@ function arrange(song, seed) {
     if (!used) S[4][key] = chance(rng, 0.5) ? ramp(S[4].bars, 0, 1) : 1;
   };
   sounds('bass', !!song.acidAlt); sounds('kit', !!song.kitAlt);
-  // the drive: all of it at the peak, less elsewhere, held or moving there
-  if (song.fx.drive.mix > 0.02) {
-    const want = { intro: 0.4, groove: 0.7, lift: 0.8, break: 0.4, peak: 1, outro: 0.5 };
-    let cur = null;
-    S.forEach((sc) => {
-      const to = clamp(want[sc.role] + (sc.role === 'peak' ? 0 : (rng() - 0.5) * 0.3), 0, 1);
-      if (sc.line) sc.drive = cur != null && Math.abs(to - cur) > 0.1 && chance(rng, 0.6) ? ramp(sc.bars, cur, to) : to;
-      cur = to;
-    });
-  }
   // the hats' drawn movement: a section uses the levels, the lengths, both or neither
   const hv = hatsMove(song.hats, 'vel'), hl = hatsMove(song.hats, 'len');
   if (hv || hl) for (const sc of S) {
@@ -719,6 +748,38 @@ function arrange(song, seed) {
   }
   // now and then a line plays without its accents
   for (const sc of S) if (sc.line && song.lines[sc.line].some(isAccent) && chance(rng, sc.quiet ? 0.3 : 0.1)) sc.flat = true;
+  // ---- variations on the loops themselves, section by section
+  const twoBeats = hasBeat(song, 'a') && hasBeat(song, 'b');
+  S.forEach((sc, k) => {
+    const lanes = song.beats[sc.beat], on = onOf(sc);
+    // another drum takes over the snare's rhythm
+    if (on.includes(1) && !(sc.mute && sc.mute.lanes.includes(1)) && chance(rng, 0.12)) sc.swap = { from: 1, to: pick(rng, [2, RIM, COW]) };
+    // one or two drums play the other beat's rhythm, as long as no kick lands on a snare
+    if (twoBeats && lanes && chance(rng, 0.25)) {
+      const other = song.beats[sc.beat === 'a' ? 'b' : 'a'], same = (l) => { for (let i = 0; i < 32; i++) if (isHit(lanes[l][i % lanes[l].length]) !== isHit(other[l][i % other[l].length])) return false; return true; };
+      const group = (l) => (l === HAT ? [HAT, OPEN] : [l]); // the hats move together: they share their steps
+      const clash = (ls) => { const src = (l) => (ls.includes(l) ? other : lanes)[l]; for (let i = 0; i < 32; i++) if (isHit(src(0)[i % src(0).length]) && isHit(src(1)[i % src(1).length])) return true; return false; };
+      const cand = [0, 1, 2, RIM, COW, HAT].filter((l) => group(l).some((x) => !same(x)) && !clash(group(l)));
+      let picks = some(cand, rint(rng, 1, 2)).flatMap(group);
+      if (picks.length && clash(picks)) picks = group(picks[0]);
+      if (picks.length) sc.borrow = picks;
+    }
+    if (!sc.line) return;
+    // a bar made of two lines: the start of this one, the rest of another
+    const others = madeLines(song).filter((l) => l !== sc.line);
+    if (others.length && chance(rng, 0.15)) sc.splice = { line: pick(rng, others), at: pick(rng, [4, 8, 8, 12]) };
+    const notes = sectionCells(song, sc).map((c, i) => (isHit(c) ? i : -1)).filter((i) => i >= 0);
+    // a two-bar loop of the line: the first bar of each pair loses a few notes (never its first; the off-beats mostly stay)
+    if (notes.length > 3 && chance(rng, 0.33)) {
+      const pool = notes.slice(1), out = [], n = rint(rng, 2, Math.min(4, pool.length - 1));
+      while (out.length < n && pool.length) { const i = weighted(rng, pool, pool.map((j) => (j % 4 === 0 ? 3 : j % 4 === 2 ? 0.4 : 1.2))); out.push(i); pool.splice(pool.indexOf(i), 1); }
+      sc.sparse = out.sort((a, b) => a - b);
+    }
+    // in a build-up, the line can step upward as it goes
+    if (buildup(sc) && sc.bars >= 4 && chance(rng, 0.1)) sc.climb = pick(rng, [1, 1, 2]);
+    // the bar before a change can lose notes: up to 60% of them
+    if (k < S.length - 1 && notes.length > 1 && chance(rng, 0.4)) sc.lastDrop = some(notes, rint(rng, 1, Math.max(1, Math.floor(notes.length * 0.6))));
+  });
   // the echo: up over a section, then held and brought down, or snapped off
   if (song.fx.delay.mix > 0.02) {
     const bring = (k) => {
@@ -790,8 +851,9 @@ function planSong(song, opts = {}) {
     }
     const mute = sc.mute, hold = sc.hold, cuts = sc.cuts || [], shift = sc.shift || 0;
     if (lanes) {
-      const hats = [];
-      lanes.forEach((lane, li) => {
+      const hats = [], other = sc.borrow ? song.beats[sc.beat === 'a' ? 'b' : 'a'] : null, swap = sc.swap;
+      lanes.forEach((own, li) => {
+        const lane = other && sc.borrow.includes(li) ? other[li] : own;
         const A = song.kit.voices[li], B = song.kitAlt ? song.kitAlt.voices[li] : null;
         for (let i = 0; i < n; i++) {
           const bar = Math.floor(i / 16), j = i % 16, fl = fillAt[bar];
@@ -800,23 +862,30 @@ function planSong(song, opts = {}) {
           if (cuts.some((c) => c.bar === bar && j >= c.from && j < c.from + c.len && (c.lanes === 'all' || c.lanes.includes(li)))) continue;
           const st = fl && fl.lanes ? fl.lanes[li][j] : lane[(i + shift) % lane.length];
           if (!isHit(st)) continue;
+          if (swap && !fl && li === swap.to) continue; // its own rhythm makes way for the snare's
           const ev = { t: at(i), track: 'drums', lane: li, v: st.v, P: morph(A, B, B ? rampAt(sc.kit, i / n) || 0 : 0) };
+          if (swap && !fl && li === swap.from) { const TA = song.kit.voices[swap.to], TB = song.kitAlt ? song.kitAlt.voices[swap.to] : null; ev.lane = swap.to; ev.P = morph(TA, TB, TB ? rampAt(sc.kit, i / n) || 0 : 0); }
           if (li === HAT || li === OPEN) { const h = hatFeel(song.hats, j, sc.hats); ev.v = Math.max(0.05, st.v * h.v); ev.len = h.len; }
           events.push(ev);
           if (li === HAT || li === OPEN) hats.push(ev);
         }
       });
-      hats.sort((a, b) => a.t - b.t); // the next hat cuts an open one short
-      hats.forEach((e, k) => { if (e.lane === OPEN && hats[k + 1]) e.choke = hats[k + 1].t - e.t; });
+      hats.sort((a, b) => a.t - b.t); // the next closed hat cuts an open one short (nothing else does)
+      hats.forEach((e, k) => { if (e.lane !== OPEN) return; const shut = hats.slice(k + 1).find((x) => x.lane === HAT); if (shut) e.choke = shut.t - e.t; });
     }
-    let cells = sc.line ? song.lines[sc.line] || song.lines.main : null;
+    let cells = sectionCells(song, sc);
     if (sc.demo && !cellsNotes(cells)) cells = DEMO_CELLS;
     if (cells) {
       let open = null;
       for (let i = 0; i < n; i++) {
-        const st = cells[i % 16], t = at(i), vel = isHit(st) ? (sc.flat ? Math.min(st.v, PLAIN_V) : st.v) : 0;
+        const bar = Math.floor(i / 16), j = i % 16, t = at(i);
+        let st = cells[j];
+        if (isHit(st) && ((sc.sparse && bar % 2 === 0 && sc.sparse.includes(j)) || (sc.lastDrop && bar === sc.bars - 1 && sc.lastDrop.includes(j)))) st = null;
+        const vel = isHit(st) ? (sc.flat ? Math.min(st.v, PLAIN_V) : st.v) : 0;
         if (!isHit(st)) { if (open) { open.dur = t - open.t; open = null; } continue; }
-        const midi = degreeMidi(song.key, song.scale, st.n.s, BASS_BASE);
+        let deg = st.n.s;
+        if (sc.climb) { deg += sc.climb * Math.min(3, Math.floor(bar * 4 / sc.bars)); while (deg > BASS_DEGREES - 1) deg -= 7; }
+        const midi = degreeMidi(song.key, song.scale, deg, BASS_BASE);
         if (open && st.tie) { (open.bends = open.bends || []).push({ dt: t - open.t, midi, v: vel }); continue; } // a slide: no new strike
         if (open) open.dur = t - open.t;
         // the sound at this strike: between the two sounds, then the filter's own movement on top
@@ -869,14 +938,21 @@ const driveTrim = (amt, x) => Math.pow(driveGain(amt, x), -0.88);
 const release = (src, node) => { src.onended = () => { try { node.disconnect(); } catch (e) { /* gone */ } }; };
 /* the level each voice sits at going into its drive, for driveGain: set by
    measuring renders, so that drive leaves the loudness (RMS) where it was */
-const BASS_PEAK = 0.125, DRUM_PEAK = [0.73, 0.5, 0.2, 0.72, 0.6, 0.6];
+const BASS_PEAK = 0.125, DRUM_PEAK = [0.73, 0.5, 0.2, 0.72, 0.6, 0.6, 0.8];
 class Engine {
   /* opts.only: one track sounds (a stem); opts.dry: no bus compressor */
   constructor(ctx, song, opts = {}) {
     this.ctx = ctx; this.opts = opts; this.noise = noiseBuffer(ctx);
     this.master = ctx.createGain(); this.master.gain.value = 0.8;
     if (opts.dry) this.master.connect(ctx.destination);
-    else { const comp = ctx.createDynamicsCompressor(), makeup = ctx.createGain(); comp.knee.value = 12; comp.attack.value = 0.012; comp.release.value = 0.18; this.master.connect(comp); comp.connect(makeup); makeup.connect(ctx.destination); this.glue = { comp, makeup }; }
+    else {
+      // the bus: the smile curve (low shelf up, mids down, high shelf up), then the glue
+      const lo = ctx.createBiquadFilter(), mid = ctx.createBiquadFilter(), hi = ctx.createBiquadFilter(), comp = ctx.createDynamicsCompressor(), makeup = ctx.createGain();
+      lo.type = 'lowshelf'; lo.frequency.value = 110; mid.type = 'peaking'; mid.frequency.value = 700; mid.Q.value = 0.6; hi.type = 'highshelf'; hi.frequency.value = 7500;
+      comp.knee.value = 12; comp.attack.value = 0.012; comp.release.value = 0.18;
+      this.master.connect(lo); lo.connect(mid); mid.connect(hi); hi.connect(comp); comp.connect(makeup); makeup.connect(ctx.destination);
+      this.glue = { comp, makeup, lo, mid, hi };
+    }
     const chan = () => { const input = ctx.createGain(), pan = ctx.createStereoPanner(), out = ctx.createGain(); pan.connect(out); out.connect(this.master); return { input, pan, out }; };
     const d = chan(), b = chan();
     d.input.connect(d.pan);
@@ -899,7 +975,7 @@ class Engine {
     this.echoMost = dl.mix * 0.8; if (this.echo == null) this.echo = 0; f.send.gain.value = this.echo * this.echoMost; f.fb.gain.value = 0.15 + clamp(dl.fb, 0, 1) * 0.7;
     f.delay.delayTime.setTargetAtTime(DELAY_STEPS[clamp(dl.time | 0, 0, DELAY_STEPS.length - 1)] * stepDur(song.tempo), now, 0.02);
     f.lp.frequency.value = expMap(dl.tone, 350, 14000); f.hp.frequency.value = expMap(dl.tone, 60, 900);
-    if (this.glue) { const g = clamp(song.glue == null ? 0.25 : song.glue, 0, 1); this.glue.comp.threshold.value = -2 - g * 30; this.glue.comp.ratio.value = 1 + g * 7; this.glue.makeup.gain.value = 1 + g * 0.6; }
+    if (this.glue) { const g = clamp(song.glue == null ? 0.25 : song.glue, 0, 1); this.glue.comp.threshold.value = -2 - g * 30; this.glue.comp.ratio.value = 1 + g * 7; this.glue.makeup.gain.value = 1 + g * 0.6; const sm = clamp(song.smile || 0, 0, 1); this.glue.lo.gain.value = sm * 7; this.glue.mid.gain.value = -sm * 3.5; this.glue.hi.gain.value = sm * 7; }
     for (const id of TRACKS) this.set(id, this.opts.only && this.opts.only !== id ? 0 : song.levels[id].level, song.levels[id].pan);
   }
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
@@ -952,8 +1028,8 @@ function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
   for (const o of oscs) { o.start(t); o.stop(end + 0.08); }
   release(oscs[0], amp);
 }
-/* six drum voices: kick, snare, clap, rim shot, closed and open hat. `choke`:
-   seconds until the next hat cuts an open one; `len` scales a hat's length. */
+/* seven drum voices: kick, snare, clap, rim shot, closed and open hat,
+   cowbell. `choke`: seconds until the next closed hat cuts an open one; `len` scales a hat's length. */
 let nzPhase = 1;
 function playDrum(ctx, out, noise, lane, P, vel, t, choke, len) {
   const g = ctx.createGain(); g.connect(out);
@@ -990,6 +1066,12 @@ function playDrum(ctx, out, noise, lane, P, vel, t, choke, len) {
       for (let k = 0; k < 3; k++) { gain.setValueAtTime(lvl, t + k * 0.011); gain.exponentialRampToValueAtTime(lvl * 0.15, t + k * 0.011 + 0.009); }
       gain.setValueAtTime(lvl * 0.8, t + 0.033); gain.exponentialRampToValueAtTime(0.0005, t + 0.033 + d);
     });
+  } else if (lane === COW) {
+    // a cowbell after the 808's: two square waves a fifth or so apart through a band-pass, a hard start and a short ring
+    const d = 0.05 + P.decay * 0.5, mix = ctx.createGain(), bp = ctx.createBiquadFilter();
+    for (const f of [540, 800]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f * tune; o.connect(mix); keep(o, d); }
+    mix.gain.value = 1.3; bp.type = 'bandpass'; bp.frequency.value = clamp((800 + tone * 1800) * tune, 300, 9000); bp.Q.value = 1.2; mix.connect(bp);
+    env(bp, 0.55, d, (gain, lvl) => { gain.setValueAtTime(lvl, t); gain.exponentialRampToValueAtTime(lvl * 0.35, t + 0.016); gain.exponentialRampToValueAtTime(0.0005, t + d); });
   } else if (lane === HAT || lane === OPEN) {
     let d = lane === HAT ? 0.02 + dec * 0.12 : 0.12 + dec * 0.8;
     if (len != null) d = Math.max(0.012, d * len);
@@ -1057,11 +1139,11 @@ function zipStore(files) {
 if (typeof module !== "undefined") module.exports = {
   clamp, lerp, clone, mod, mulberry, nextSeed, rngFrom, weighted,
   NOTE_NAMES, SCALES, DARK_SCALES, SCALE_NAMES, degreeMidi,
-  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
+  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
   defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_MIN, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genHats, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
-  arrange, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
+  arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

@@ -24,12 +24,12 @@ function until(s, id, n = 100) {
   return null;
 }
 
-test('the plan: 24 points, dark scales only, no section names, no offered tempos', () => {
+test('the plan: 25 points, dark scales only, no section names, no offered tempos', () => {
   const p = c.newSong(1).plan;
-  assert.strictEqual(p.length, 24);
-  for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'hats', 'delay']) assert.ok(p.some((x) => x.task === t), t);
+  assert.strictEqual(p.length, 25);
+  for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'hats', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
   assert.ok(!p.some((x) => ['order', 'variation', 'sparse', 'busy', 'drop', 'perc', 'locks', 'lfo', 'dynamics', 'octaves', 'swing', 'levels'].includes(x.task)));
-  assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open']);
+  assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow']);
   for (let seed = 1; seed < 80; seed++) for (const k of c.genKeys(c.rngFrom(seed))) assert.ok(c.DARK_SCALES.includes(k.scale) && !['major', 'lydian', 'mixolydian'].includes(k.scale));
   assert.strictEqual(c.newSong(1).mode, undefined, 'one way to make a track');
   const tempos = new Set();
@@ -150,7 +150,7 @@ test('the hats card: a level and a length drawn for each step, once there are ha
   assert.ok(shapes.size >= 20, 'reroll gives many shapes');
 });
 
-test('closed and open hats never share a step, and the next hat cuts an open one', () => {
+test('closed and open hats never share a step, and only a closed hat cuts an open one', () => {
   const lanes = c.blankLanes(16);
   lanes[c.HAT][2] = { v: 0.8 }; lanes[c.OPEN][2] = { v: 0.8 }; lanes[c.OPEN][6] = { v: 0.8 }; lanes[c.HAT][8] = { v: 0.8 };
   const s = c.newSong(1);
@@ -160,6 +160,9 @@ test('closed and open hats never share a step, and the next hat cuts an open one
   const plan = c.planSong(s, { sections: [{ bars: 1, beat: 'a', line: null }] });
   const open = plan.events.find((e) => e.lane === c.OPEN);
   assert.ok(Math.abs(open.choke - 2 * c.stepDur(s.tempo)) < 1e-9);
+  // another open hat, or any other drum, does not cut it
+  s.beats.a[c.HAT] = Array(16).fill(null); s.beats.a[c.OPEN][8] = { v: 0.8 }; s.beats.a[0][7] = { v: 0.9 }; s.beats.a[c.COW][7] = { v: 0.9 };
+  assert.ok(c.planSong(s, { sections: [{ bars: 1, beat: 'a', line: null }] }).events.filter((e) => e.lane === c.OPEN).every((e) => e.choke == null));
 });
 
 test('the bassline: sixteen cells on scale degrees; accents and slides on one card', () => {
@@ -280,7 +283,8 @@ test('keeping sections interesting: drums that wait out the first half, lines wi
     for (const sc of t.arr) {
       const on = c.soundingLanes(t.beats[sc.beat]);
       if (sc.hold) {
-        holds++; assert.ok(!sc.mute && sc.bars >= 8 && sc.hold.bars === sc.bars / 2 && sc.hold.lanes.length < on.length && sc.hold.lanes.every((l) => on.includes(l)));
+        holds++; assert.ok(sc.role !== 'peak' && !(typeof sc.drive === 'number' && sc.drive >= 0.85), 'never in a full section');
+        assert.ok(!sc.mute && sc.bars >= 8 && sc.hold.bars === sc.bars / 2 && sc.hold.lanes.length < on.length && sc.hold.lanes.every((l) => on.includes(l)));
         const core = sc.hold.lanes.every((l) => l <= 2); assert.ok(core || sc.hold.lanes.every((l) => l > 2), 'the kick and backbeat, or the rest: never a mix');
         if (core) drums++; else tops++;
       }
@@ -297,6 +301,70 @@ test('keeping sections interesting: drums that wait out the first half, lines wi
   }
   assert.ok(holds > 30 && drums > 8 && tops > 8 && flats > 10, `holds ${holds} (${drums}/${tops}), flat ${flats}`);
   assert.ok(common / onFill > 0.5, `cuts on a fill mostly take what hits in both (${common}/${onFill})`);
+});
+
+test('the master card: glue and a smile curve, near the end', () => {
+  const s = playThrough(5);
+  const m = c.openTask(s, 'master');
+  assert.deepStrictEqual(m.given, { glue: s.glue, smile: s.smile });
+  c.complete(s, { draft: { glue: 0.9, smile: 2 } });
+  assert.strictEqual(s.glue, 0.9); assert.strictEqual(s.smile, 1);
+  let late = 0;
+  for (let seed = 1; seed <= 30; seed++) { const h = playThrough(seed).history.map((x) => x.task); if (h.indexOf('master') > h.length / 2) late++; }
+  assert.ok(late >= 22, 'mostly in the second half: ' + late);
+});
+
+test('variations the arranger makes of the loops', () => {
+  const s = c.newSong(1), step = c.stepDur(s.tempo), K = 0, SN = 1;
+  s.beats.a = c.blankLanes(16); s.beats.b = c.blankLanes(16);
+  for (let i = 0; i < 16; i += 4) s.beats.a[K][i] = { v: 0.9 };
+  s.beats.a[SN][4] = { v: 0.9 }; s.beats.a[SN][12] = { v: 0.9 }; s.beats.a[c.COW][3] = { v: 0.7 };
+  for (const i of [0, 6, 10]) s.beats.b[K][i] = { v: 0.9 };
+  s.beats.b[SN][0] = { v: 0.9 }; s.beats.b[c.RIM][2] = { v: 0.9 }; s.beats.b[c.HAT][2] = { v: 0.9 };
+  const drums = (sc) => c.planSong(s, { sections: [Object.assign({ bars: 1, beat: 'a', line: null }, sc)] }).events;
+  // the cowbell takes the snare's rhythm; the snare and the cowbell's own hits sit out
+  let ev = drums({ swap: { from: 1, to: c.COW } });
+  assert.ok(!ev.some((e) => e.lane === SN) && ev.filter((e) => e.lane === c.COW).length === 2 && ev.filter((e) => e.lane === c.COW).every((e) => [4, 12].includes(Math.round(e.t / step))));
+  // a borrowed lane plays the other beat's rhythm
+  ev = drums({ borrow: [c.RIM] });
+  assert.ok(ev.filter((e) => e.lane === c.RIM).length === 1 && ev.filter((e) => e.lane === K).length === 4);
+  s.lines.main = c.blankCells(); s.lines.b = c.blankCells();
+  for (const i of [0, 2, 4, 6, 8, 10, 12, 14]) s.lines.main[i] = { v: 0.7, n: { s: 7 } };
+  for (let i = 0; i < 16; i++) s.lines.b[i] = { v: 0.7, n: { s: 10 } };
+  const bass = (sc) => c.planSong(s, { sections: [Object.assign({ bars: 4, beat: 'a', line: 'main' }, sc)] }).events.filter((e) => e.track === 'bass');
+  const at = (e) => Math.round(e.t / step), root = c.degreeMidi(s.key, s.scale, 7, c.BASS_BASE);
+  assert.strictEqual(bass({}).length, 32);
+  ev = bass({ splice: { line: 'b', at: 8 } });
+  assert.ok(ev.filter((e) => at(e) % 16 < 8).every((e) => e.midi === root) && ev.filter((e) => at(e) % 16 >= 8).length === 32 && ev.filter((e) => at(e) % 16 >= 8).every((e) => e.midi !== root));
+  ev = bass({ sparse: [4, 8] });
+  assert.strictEqual(ev.length, 28); assert.ok(!ev.some((e) => [4, 8, 36, 40].includes(at(e))) && ev.some((e) => at(e) === 20));
+  ev = bass({ lastDrop: [0, 2, 4] });
+  assert.strictEqual(ev.length, 29); assert.ok(!ev.some((e) => [48, 50, 52].includes(at(e))));
+  ev = bass({ climb: 2 });
+  assert.deepStrictEqual([0, 16, 32, 48].map((t) => ev.find((e) => at(e) === t).midi), [7, 9, 11, 13].map((d) => c.degreeMidi(s.key, s.scale, d, c.BASS_BASE)));
+  // how often, and within the rules
+  const n = { swap: 0, borrow: 0, splice: 0, sparse: 0, climb: 0, lastDrop: 0, secs: 0, lined: 0, two: 0, ends: 0 };
+  for (let seed = 1; seed <= 12; seed++) {
+    const t = playThrough(seed), two = c.hasBeat(t, 'a') && c.hasBeat(t, 'b');
+    for (let k = 1; k <= 25; k++) c.arrange(t, seed * 100 + k).forEach((sc, idx, arr) => {
+      const lanes = t.beats[sc.beat], other = t.beats[sc.beat === 'a' ? 'b' : 'a'];
+      n.secs++; if (two) n.two++; if (sc.line) { n.lined++; if (idx < arr.length - 1) n.ends++; }
+      if (sc.swap) { n.swap++; assert.ok(sc.swap.from === 1 && [2, c.RIM, c.COW].includes(sc.swap.to) && lanes[1].some(c.isHit)); }
+      if (sc.borrow) {
+        n.borrow++; assert.ok(two && sc.borrow.length >= 1 && sc.borrow.length <= 4);
+        const src = (l) => (sc.borrow.includes(l) ? other : lanes)[l];
+        for (let i = 0; i < 32; i++) assert.ok(!(c.isHit(src(0)[i % src(0).length]) && c.isHit(src(1)[i % src(1).length])), 'no kick on a snare');
+      }
+      const cells = c.sectionCells(t, sc), notes = cells ? cells.map((x, i) => (c.isHit(x) ? i : -1)).filter((i) => i >= 0) : [];
+      if (sc.splice) { n.splice++; assert.ok(sc.line && sc.splice.line !== sc.line && c.hasLine(t, sc.splice.line) && [4, 8, 12].includes(sc.splice.at)); }
+      if (sc.sparse) { n.sparse++; assert.ok(sc.sparse.length >= 2 && sc.sparse.length <= 4 && sc.sparse.every((i) => notes.includes(i)) && !sc.sparse.includes(notes[0]), 'the first note stays'); }
+      if (sc.climb) { n.climb++; assert.ok([1, 2].includes(sc.climb) && (sc.role === 'lift' || c.isRamp(sc.sweep) || c.isRamp(sc.drive))); }
+      if (sc.lastDrop) { n.lastDrop++; assert.ok(idx < arr.length - 1 && sc.lastDrop.length <= Math.max(1, notes.length * 0.6) && sc.lastDrop.every((i) => notes.includes(i))); }
+    });
+  }
+  const near = (got, of, p) => assert.ok(Math.abs(got / of - p) < p * 0.45 + 0.02, `${got}/${of} is not near ${p}`);
+  near(n.borrow, n.two, 0.25); near(n.splice, n.lined, 0.15); near(n.sparse, n.lined, 0.33); near(n.lastDrop, n.ends, 0.4);
+  assert.ok(n.swap > 20 && n.swap / n.secs < 0.14 && n.climb > 3, `swap ${n.swap}, climb ${n.climb}`);
 });
 
 test('the filter, the resonance, the drive and the two bass sounds can all move at once; the filter wins', () => {
@@ -353,7 +421,7 @@ test('the bass sound with no bassline: two notes an octave apart, in the loop; a
 test('sounds: all drums on one card, shared hats, a second kit and bass that the arranger holds or morphs', () => {
   const s = c.newSong(51);
   const k = c.openTask(s, 'kit');
-  assert.strictEqual(k.given.length, 6);
+  assert.strictEqual(k.given.length, 7);
   const d = c.clone(k.given); d[c.HAT] = { tune: 0.2, decay: 0.3, tone: 0.9, drive: 0 }; d[1].tune = 0.9;
   c.complete(s, { draft: d });
   assert.deepStrictEqual(s.kit.voices[c.HAT], s.kit.voices[c.OPEN]);
@@ -487,7 +555,7 @@ test('a song survives a save mid-card; older saves are refused', () => {
   assert.deepStrictEqual(t, JSON.parse(JSON.stringify(s)));
   c.complete(t, { draft: t.current.draft });
   assert.ok(c.hasLine(t, 'main'));
-  assert.throws(() => c.deserialize('{"v":6}'));
+  assert.throws(() => c.deserialize('{"v":7}'));
 });
 
 test('core never calls Math.random', () => {
