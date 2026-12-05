@@ -1,5 +1,7 @@
 # Mono — Handoff Brief
 
+> **Revision 10.** A tom. The player no longer sets a bassline's length: the arranger loops a few of its steps in some sections; climbs are more common, can start late and can be chromatic. Seven more odd ways into a card (a word, taps, tilt and shake, a date, Pong, Morse) and a testing mode that goes through them all. The cards end on a last card with only a play key, the loop echoing out. Grids show only the bar's steps; 15/16 is gone. An indigo scheme replaces the silver one; shadows fall to the right.
+>
 > **Revision 9.** A time signature box in the header (5/8 to 4/4 in sixteenths) and a length for each bassline, which phases against the bar. Now and then a card offers an odd way in: an arpeggiator, a picture, a number in binary. Card titles have attitude. Each colour scheme is one look (the card never lighter than the surface), with a dark grey one added and the highlight colour chosen separately. The filter can hold high; a climb goes up to an octave.
 >
 > **Revision 8.** A voice: two more cards (27), one to type a few words and one to choose the steps they are spoken on. A rule-based formant synth says them, as a plain voice or through the 303's oscillator on the bassline's notes, and the arranger chooses the sections. A vocoder and effects on the plain voice are to come.

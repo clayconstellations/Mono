@@ -75,15 +75,15 @@ const TRACKS = ['drums', 'bass', 'voice'];
 const TRACK_NAMES = { drums: 'Drums', bass: 'Bass', voice: 'Voice' };
 const BASS_BASE = 24;
 const BASS_DEGREES = 18; // the step sequencer's range: two and a half octaves of the scale
-const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow'];
-const RIM = 3, HAT = 4, OPEN = 5, COW = 6;
+const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow', 'tom'];
+const RIM = 3, HAT = 4, OPEN = 5, COW = 6, TOM = 7;
 const BEATS = ['a', 'b'];
 const LINES = ['main', 'b', 'c'];
 const TEMPO_MIN = 80, TEMPO_MAX = 160;
 /* the time signature, as sixteenth steps in a bar. Loops are stored sixteen
    steps to the bar; a shorter bar plays the first of them. */
-const METERS = [10, 11, 12, 13, 14, 15, 16];
-const METER_NAMES = { 10: '5/8', 11: '11/16', 12: '3/4', 13: '13/16', 14: '7/8', 15: '15/16', 16: '4/4' };
+const METERS = [10, 11, 12, 13, 14, 16];
+const METER_NAMES = { 10: '5/8', 11: '11/16', 12: '3/4', 13: '13/16', 14: '7/8', 16: '4/4' };
 const barSteps = (song) => (METERS.includes(song.meter) ? song.meter : 16);
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const HELPER_EVERY = 4, HELPER_START = 2;
@@ -114,16 +114,10 @@ function setBar(song, id, k, bar) {
   if (k * 16 >= cur[0].length) cur = cur.map((l) => l.concat(l.slice(0, 16)));
   song.beats[id] = cur.map((l, li) => { const out = l.slice(); for (let i = 0; i < 16; i++) out[k * 16 + i] = bar[li][i] || null; return out; });
 }
-/* a bassline can be shorter than the bar: the cell it ends on carries
-   `end`, and the line then comes round early and phases against the bar */
-function lineLen(cells, bs = 16) { const e = cells ? cells.findIndex((c) => c && c.end) : -1; return clamp(e < 0 ? bs : e + 1, 1, bs); }
-function setLineLen(cells, len) { for (const c of cells) if (c) delete c.end; if (len >= 1 && len < 16 && cells[len - 1]) cells[len - 1].end = 1; return cells; }
-const withEnd = (cells, src) => setLineLen(cells, src ? lineLen(src) : 16);
 const cleanCells = (cells) => cells.map((c, i) => {
-  if (!isHit(c)) return Object.assign(c && c.n ? { r: 1, n: { s: c.n.s } } : { r: 1 }, c && c.end ? { end: 1 } : {});
+  if (!isHit(c)) return c && c.n ? { r: 1, n: { s: c.n.s } } : { r: 1 };
   const o = { v: isAccent(c) ? ACCENT_V : PLAIN_V, n: { s: clamp(c.n ? c.n.s | 0 : 7, 0, BASS_DEGREES - 1) } };
   if (c.tie && i > 0) o.tie = true;
-  if (c.end) o.end = 1;
   return o;
 });
 /* move every note by a number of scale degrees, folding by octaves to stay in range */
@@ -168,7 +162,7 @@ function hatFeel(hats, j, use) {
 function newSong(seed) {
   seed = (seed >>> 0) || 1;
   return {
-    v: 10, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
+    v: 11, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
     acid: defaultAcid(), acidAlt: null,
@@ -330,7 +324,7 @@ const keySettled = (song) => taskSettled(song, 'key');
 /* the settings that are not cards: the header sets tempo and swing at any
    time, the track boxes set the two levels */
 function setTempo(song, v) { song.tempo = clamp(Math.round(v), TEMPO_MIN, TEMPO_MAX); }
-function setMeter(song, v) { song.meter = clamp(Math.round(v), METERS[0], 16); }
+function setMeter(song, v) { song.meter = METERS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)); }
 function setSwing(song, v) { song.swing = clamp(Math.round(v), 50, 75); }
 function setLevel(song, track, v) { song.levels[track].level = clamp(v, 0, 1); }
 const madeBeats = (song) => BEATS.filter((b) => hasBeat(song, b));
@@ -449,13 +443,13 @@ task({
 for (const [id, line, after] of [['line2', 'b', 'line'], ['line3', 'c', 'line2']]) task({
   id, name: id === 'line2' ? 'Second line' : 'Third line', cat: 'pitch', track: 'bass',
   ready: (song) => hasLine(song, 'main') && taskSettled(song, after),
-  gen(song, card, rng) { card.given = clone(song.lines[line] || song.lines.main); card.idea = withEnd(mutateLine(rng, song.lines.main), card.given); },
+  gen(song, card, rng) { card.given = clone(song.lines[line] || song.lines.main); card.idea = mutateLine(rng, song.lines.main); },
   commit(song, card, res) { song.lines[line] = cleanCells(res.draft || card.given); },
 });
 /* accents and slides together, on the line they belong to */
 task({
   id: 'feel', name: 'Accents and slides', cat: 'movement', track: 'bass', ready: (song, t) => cellsNotes(song.lines[t.line]) >= 2,
-  gen(song, card, rng) { card.given = clone(song.lines[card.target.line]); card.idea = withEnd(genFeel(rng, card.given), card.given); },
+  gen(song, card, rng) { card.given = clone(song.lines[card.target.line]); card.idea = genFeel(rng, card.given); },
   commit(song, card, res) { song.lines[card.target.line] = cleanCells(res.draft || card.given); },
 });
 function resolveLine(song, target, rng, ids) {
@@ -488,11 +482,59 @@ task({
    picture for the bassline, a number for a fill. `card.alt` names it and
    `card.altState` is what the player has entered; `altDraft` turns that into
    the card's ordinary draft, which the player can then edit as usual. */
-const ALTS = { line: ['arp', 'draw'], fill: ['binary'] };
-const ALT_CHANCE = 0.3;
+const ALTS = { line: ['arp', 'draw', 'spell', 'tapLine', 'pong', 'date'], fill: ['binary', 'morse'], beat: ['tapBeat'], bass: ['tilt'] };
+const ALT_RARE = { date: 0.25 };
+const ALT_CHANCE = 0.22;
 const PIC_ROWS = 12;
 const ARP_MODES = ['up', 'down', 'updown', 'skip'];
-const altStart = (alt) => (alt === 'arp' ? { mode: '', notes: 3, hits: 8 } : alt === 'draw' ? { px: Array.from({ length: 16 }, () => []) } : { num: '' });
+const altStart = (alt) => ({
+  arp: { mode: '', notes: 3, hits: 8 }, draw: { px: Array.from({ length: 16 }, () => []) }, binary: { num: '' }, date: { num: '' }, spell: { word: '' }, morse: { word: '' },
+  tapLine: { steps: Array(16).fill(false) }, tapBeat: { steps: Array(16).fill(false) }, pong: { y0: null, vy: 0 }, tilt: { x: null, y: null, shakes: 0 },
+}[alt]);
+/* a word: each letter a scale step, a to k up from the root, then round again; the word repeats along the bar */
+function spellLine(word) {
+  const w = String(word || '').toLowerCase().replace(/[^a-z ]/g, '');
+  if (!/[a-z]/.test(w)) return null;
+  return Array.from({ length: 16 }, (x, i) => { const ch = w[i % w.length]; return ch === ' ' ? { r: 1 } : { v: i % w.length === 0 ? ACCENT_V : PLAIN_V, n: { s: 7 + (ch.charCodeAt(0) - 97) % 11 } }; });
+}
+/* a date, or any digits: each one a scale step up from the root, 0 a rest */
+function dateLine(num) {
+  const d = String(num == null ? '' : num).replace(/[^0-9]/g, '');
+  if (!d) return null;
+  return Array.from({ length: 16 }, (x, i) => { const n = +d[i % d.length]; return n ? { v: PLAIN_V, n: { s: 6 + n } } : { r: 1 }; });
+}
+/* taps on one pad, caught on the step they fall nearest: the kick, or which steps of the line sound */
+const tapBeat = (lanes, steps) => { if (!steps.some(Boolean)) return null; const out = clone(lanes); out[0] = out[0].map((x, i) => (steps[i % 16] ? { v: 0.9 } : null)); return out; };
+const tapLine = (cells, steps) => (steps.some(Boolean) ? cells.map((c, i) => (steps[i] ? { v: PLAIN_V, n: (c && c.n) || { s: 7 } } : c && c.n ? { r: 1, n: c.n } : { r: 1 })) : null);
+/* a rally of Pong: the ball leaves the bat at `y0` with `vy` rows a step, and the row it is on at each step is the note */
+function pongLine(y0, vy) {
+  if (y0 == null) return null;
+  let y = y0, v = vy;
+  return Array.from({ length: 16 }, () => {
+    const cell = { v: PLAIN_V, n: { s: clamp(Math.round(y), 0, BASS_DEGREES - 1) } };
+    y += v;
+    if (y < 0) { y = -y; v = -v; cell.v = ACCENT_V; } else if (y > BASS_DEGREES - 1) { y = 2 * (BASS_DEGREES - 1) - y; v = -v; cell.v = ACCENT_V; }
+    return cell;
+  });
+}
+/* Morse: a word in dots and dashes along the bar, a dot a hat and a dash a snare, a gap between letters */
+const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.', h: '....', i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', o: '---', p: '.--.', q: '--.-', r: '.-.', s: '...', t: '-', u: '..-', v: '...-', w: '.--', x: '-..-', y: '-.--', z: '--..' };
+const morseCode = (word) => String(word || '').toLowerCase().replace(/[^a-z]/g, '').split('').map((ch) => MORSE[ch]).join(' ').slice(0, 16);
+function morseFill(lanes, word) {
+  const code = morseCode(word);
+  if (!code) return null;
+  const out = clone(lanes);
+  for (const l of [1, HAT, OPEN]) out[l] = Array(16).fill(null);
+  for (let i = 0; i < code.length; i++) { if (code[i] === '.') out[HAT][i] = { v: 0.9 }; if (code[i] === '-') out[1][i] = { v: 0.9 }; }
+  return out;
+}
+/* the phone as the knobs: tilted one way for the cutoff, the other for the resonance; a shake throws the rest */
+function tiltAcid(patch, st, seed) {
+  if (st.x == null && !st.shakes) return null;
+  const P = st.shakes ? genAcid(rngFrom(((seed | 0) + st.shakes * 7919) >>> 0)) : clone(patch);
+  if (st.x != null) { P.cutoff = clamp(st.x, 0, 1); P.res = clamp(st.y, 0, 1); }
+  return P;
+}
 function arpLine(st) {
   if (!st || !ARP_MODES.includes(st.mode)) return null;
   const t = [7, 9, 11, 14, 16, 0].slice(0, clamp(st.notes | 0, 2, 6)), hits = clamp(st.hits | 0, 1, 16);
@@ -529,8 +571,28 @@ function binaryFill(lanes, num) {
   return out;
 }
 function altDraft(card) {
-  const st = card.altState, made = card.alt === 'arp' ? arpLine(st) : card.alt === 'draw' ? pictureLine(st.px) : card.alt === 'binary' ? binaryFill(card.given, st.num) : null;
-  return made || clone(card.given);
+  const st = card.altState, g = card.given;
+  const made = { arp: () => arpLine(st), draw: () => pictureLine(st.px), binary: () => binaryFill(g, st.num), spell: () => spellLine(st.word), date: () => dateLine(st.num), tapLine: () => tapLine(g, st.steps), tapBeat: () => tapBeat(g, st.steps), pong: () => pongLine(st.y0, st.vy), morse: () => morseFill(g, st.word), tilt: () => tiltAcid(g, st, card.seed) }[card.alt]();
+  return made || clone(g);
+}
+/* testing: a song that goes through every odd way in once, before its cards */
+const TEST_ALTS = [['tapBeat', 'beat', { beat: 'a' }], ['binary', 'fill', { index: 0, beat: 'a' }], ['morse', 'fill', { index: 1, beat: 'a' }], ['tilt', 'bass', {}],
+  ['arp', 'line', { line: 'main' }], ['draw', 'line', { line: 'main' }], ['spell', 'line', { line: 'main' }], ['tapLine', 'line', { line: 'main' }], ['pong', 'line', { line: 'main' }], ['date', 'line', { line: 'main' }]];
+function startTest(song) {
+  song.test = TEST_ALTS.map((x) => x[0]);
+  song.beats.a = genAcidBeat(rngFrom(nextSeed(song))); // something to play along and to make fills of
+  for (const p of song.plan) if (p.task === 'key') p.state = 'skipped';
+  return song;
+}
+function nextTest(song) {
+  while (song.test && song.test.length) {
+    const [alt, id, target] = TEST_ALTS.find((x) => x[0] === song.test[0]);
+    song.test.shift();
+    const card = openTask(song, id, target);
+    if (card) { card.alt = alt; card.altState = altStart(alt); return card; }
+  }
+  delete song.test;
+  return null;
 }
 
 /* ---------- the voice ---------- */
@@ -566,7 +628,7 @@ task({
   gen(song, card, rng) {
     const base = { acid: clone(song.acid), drive: clone(song.fx.drive), delay: clone(song.fx.delay) };
     card.given = Object.assign({ cells: clone(song.lines[card.target.line]) }, base);
-    card.idea = Object.assign({ cells: withEnd(genFeel(rng, genAcidLine(rng)), card.given.cells) }, clone(base));
+    card.idea = Object.assign({ cells: genFeel(rng, genAcidLine(rng)) }, clone(base));
   },
   commit(song, card, res) {
     const d = res.draft || card.given;
@@ -617,7 +679,7 @@ function deal(song) {
   const card = { n: song.history.length, point: i, task: p.task, target, seed: nextSeed(song), secs: 0 };
   generate(song, card);
   const alts = ALTS[card.task]; // seeded from the card, so the song's own stream is left alone
-  if (alts) { const r = rngFrom((card.seed ^ 0x51ed270b) >>> 0); if (chance(r, ALT_CHANCE)) { card.alt = pick(r, alts); card.altState = altStart(card.alt); } }
+  if (alts) { const r = rngFrom((card.seed ^ 0x51ed270b) >>> 0); if (chance(r, ALT_CHANCE)) { card.alt = weighted(r, alts, alts.map((a) => ALT_RARE[a] || 1)); card.altState = altStart(card.alt); } }
   song.current = card;
   song.lastTask = card.task;
   return card;
@@ -683,7 +745,7 @@ function openTask(song, id, target = {}) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 10) throw new Error('not a Mono song');
+  if (!s || s.v !== 11) throw new Error('not a Mono song');
   return s;
 }
 
@@ -876,7 +938,7 @@ function arrange(song, seed) {
       const other = song.beats[sc.beat === 'a' ? 'b' : 'a'], same = (l) => { for (let i = 0; i < 32; i++) if (isHit(lanes[l][i % lanes[l].length]) !== isHit(other[l][i % other[l].length])) return false; return true; };
       const group = (l) => (l === HAT ? [HAT, OPEN] : [l]); // the hats move together: they share their steps
       const clash = (ls) => { const src = (l) => (ls.includes(l) ? other : lanes)[l]; for (let i = 0; i < 32; i++) if (isHit(src(0)[i % src(0).length]) && isHit(src(1)[i % src(1).length])) return true; return false; };
-      const cand = [0, 1, 2, RIM, COW, HAT].filter((l) => group(l).some((x) => !same(x)) && !clash(group(l)));
+      const cand = [0, 1, 2, RIM, COW, TOM, HAT].filter((l) => group(l).some((x) => !same(x)) && !clash(group(l)));
       let picks = some(cand, rint(rng, 1, 2)).flatMap(group);
       if (picks.length && clash(picks)) picks = group(picks[0]);
       if (picks.length) sc.borrow = picks;
@@ -885,7 +947,14 @@ function arrange(song, seed) {
     // a bar made of two lines: the start of this one, the rest of another
     const others = madeLines(song).filter((l) => l !== sc.line);
     if (others.length && chance(rng, 0.15)) sc.splice = { line: pick(rng, others), at: pick(rng, [4, 8, 8, 12]) };
-    const L = lineLen(song.lines[sc.line], BS), notes = sectionCells(song, sc).map((c, i) => (isHit(c) && i < L ? i : -1)).filter((i) => i >= 0);
+    // a few steps of the line, from anywhere in it that has two notes, looped against the bar
+    if (chance(rng, 0.2)) {
+      const cells = sectionCells(song, sc), len = pick(rng, [3, 4, 5, 6, 7, 8]), from = [];
+      for (let a = 0; a + len <= BS; a++) if (cells.slice(a, a + len).filter(isHit).length >= 2) from.push(a);
+      if (from.length) sc.chunk = { from: pick(rng, from), len };
+    }
+    const inPlay = (i) => (sc.chunk ? i >= sc.chunk.from && i < sc.chunk.from + sc.chunk.len : i < BS);
+    const notes = sectionCells(song, sc).map((c, i) => (isHit(c) && inPlay(i) ? i : -1)).filter((i) => i >= 0);
     // a two-bar loop of the line: the first bar of each pair loses a few notes (never its first; the off-beats mostly stay)
     if (notes.length > 3 && chance(rng, 0.33)) {
       const pool = notes.slice(1), out = [], n = rint(rng, 2, Math.min(4, pool.length - 1));
@@ -893,7 +962,11 @@ function arrange(song, seed) {
       sc.sparse = out.sort((a, b) => a - b);
     }
     // in a build-up, the line can step upward as it goes
-    if (buildup(sc) && sc.bars >= 4 && chance(rng, 0.1)) sc.climb = { by: rint(rng, 2, 7), stages: pick(rng, [2, 4, 4, 8].filter((x) => x <= sc.bars)) }; // a few scale steps, or as far as an octave, in two moves or many
+    if (buildup(sc) && sc.bars >= 4 && chance(rng, 0.25)) {
+      const start = pick(rng, [0, 0, 0.5, (sc.bars - 1) / sc.bars]), span = Math.round(sc.bars * (1 - start)), chromatic = chance(rng, 0.2);
+      sc.climb = { by: chromatic ? rint(rng, 2, 12) : rint(rng, 2, 7), stages: pick(rng, [2, 4, 4, 8].filter((x) => span === 1 || x <= span)), start };
+      if (chromatic) sc.climb.chromatic = true; // in semitones, off the scale
+    }
     // the bar before a change can lose notes: up to 60% of them
     if (k < S.length - 1 && notes.length > 1 && chance(rng, 0.4)) sc.lastDrop = some(notes, rint(rng, 1, Math.max(1, Math.floor(notes.length * 0.6))));
   });
@@ -930,9 +1003,6 @@ function sceneFor(song, card, listen) {
   if (!song.beats[beat]) beat = 'a';
   if (!song.lines[line]) line = 'main';
   const sc = { bars: song.beats[beat] ? song.beats[beat][0].length / 16 : 1, beat, line };
-  // a line shorter than the bar: loop long enough for it to come back round
-  const BS = barSteps(song), L = lineLen(song.lines[sc.line], BS);
-  if (L < BS) { const round = L / gcd(L, BS); sc.bars = sc.bars * round / gcd(sc.bars, round); }
   if (!card || listen) return sc;
   if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
@@ -996,18 +1066,20 @@ function planSong(song, opts = {}) {
     }
     let cells = sectionCells(song, sc);
     if (sc.demo && !cellsNotes(cells)) cells = DEMO_CELLS;
-    const L = cells === DEMO_CELLS || !sc.line ? BS : lineLen(song.lines[sc.line] || song.lines.main, BS); // a shorter line phases against the bar
+    const ch = sc.chunk && cells !== DEMO_CELLS ? sc.chunk : { from: 0, len: BS }; // a few steps of the line, looped: it phases against the bar
     if (cells) {
       let open = null;
       for (let i = 0; i < n; i++) {
-        const bar = Math.floor(i / BS), j = i % L, t = at(i);
+        const bar = Math.floor(i / BS), j = ch.from + i % ch.len, t = at(i);
         let st = cells[j];
         if (isHit(st) && ((sc.sparse && bar % 2 === 0 && sc.sparse.includes(j)) || (sc.lastDrop && bar === sc.bars - 1 && sc.lastDrop.includes(j)))) st = null;
         const vel = isHit(st) ? (sc.flat ? Math.min(st.v, PLAIN_V) : st.v) : 0;
         if (!isHit(st)) { if (open) { open.dur = t - open.t; open = null; } continue; }
         let deg = st.n.s;
-        if (sc.climb) { const cl = sc.climb, stage = Math.min(cl.stages - 1, Math.floor(bar * cl.stages / sc.bars)); deg += Math.round(cl.by * stage / (cl.stages - 1)); while (deg > BASS_DEGREES - 1) deg -= 7; }
-        const midi = degreeMidi(song.key, song.scale, deg, BASS_BASE);
+        let up = 0;
+        if (sc.climb) { const cl = sc.climb, st = cl.start || 0, pos = (i / n - st) / (1 - st); if (pos >= 0) up = Math.round(cl.by * Math.min(cl.stages - 1, Math.floor(pos * cl.stages + 1e-9)) / (cl.stages - 1)); }
+        if (up && !sc.climb.chromatic) { deg += up; while (deg > BASS_DEGREES - 1) deg -= 7; }
+        const midi = degreeMidi(song.key, song.scale, deg, BASS_BASE) + (up && sc.climb.chromatic ? up : 0);
         if (open && st.tie) { (open.bends = open.bends || []).push({ dt: t - open.t, midi, v: vel }); continue; } // a slide: no new strike
         if (open) open.dur = t - open.t;
         // the sound at this strike: between the two sounds, then the filter's own movement on top
@@ -1025,7 +1097,7 @@ function planSong(song, opts = {}) {
       const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS]) ons.push(i);
       ons.forEach((i, q) => {
         let deg = acid ? 7 : 14;
-        if (line) for (let j = i % L; j >= 0; j--) if (isHit(line[j])) { deg = line[j].n.s; break; }
+        if (line) for (let j = ch.from + i % ch.len; j >= ch.from; j--) if (isHit(line[j])) { deg = line[j].n.s; break; }
         const len = Math.min((q + 1 < ons.length ? ons[q + 1] : n) - i, 4);
         events.push({ t: at(i), track: 'voice', v: 0.8, midi: degreeMidi(song.key, song.scale, deg, BASS_BASE), dur: len * dur * 0.94, tempo: song.tempo, mode: acid ? 'acid' : 'voice', wave: acid ? song.acid.wave : 0, syl: syls[q % syls.length] });
       });
@@ -1071,7 +1143,7 @@ const driveTrim = (amt, x) => Math.pow(driveGain(amt, x), -0.88);
 const release = (src, node) => { src.onended = () => { try { node.disconnect(); } catch (e) { /* gone */ } }; };
 /* the level each voice sits at going into its drive, for driveGain: set by
    measuring renders, so that drive leaves the loudness (RMS) where it was */
-const BASS_PEAK = 0.125, DRUM_PEAK = [0.73, 0.5, 0.2, 0.72, 0.6, 0.6, 0.8];
+const BASS_PEAK = 0.125, DRUM_PEAK = [0.73, 0.5, 0.2, 0.72, 0.6, 0.6, 0.8, 0.7];
 class Engine {
   /* opts.only: one track sounds (a stem); opts.dry: no bus compressor */
   constructor(ctx, song, opts = {}) {
@@ -1086,6 +1158,11 @@ class Engine {
       this.master.connect(lo); lo.connect(mid); mid.connect(hi); hi.connect(comp); comp.connect(makeup); makeup.connect(ctx.destination);
       this.glue = { comp, makeup, lo, mid, hi };
     }
+    // a tail: an echo on the whole mix, shut until the cards are done and the loop rings out
+    const ts = ctx.createGain(), td = ctx.createDelay(2), tl = ctx.createBiquadFilter(), tf = ctx.createGain();
+    ts.gain.value = 0; td.delayTime.value = 0.35; tl.type = 'lowpass'; tl.frequency.value = 3200; tl.Q.value = 0.5; tf.gain.value = 0.64;
+    this.master.connect(ts); ts.connect(td); td.connect(tl); tl.connect(tf); tf.connect(td); tl.connect(ctx.destination);
+    this.tail = { send: ts, delay: td };
     const chan = () => { const input = ctx.createGain(), pan = ctx.createStereoPanner(), out = ctx.createGain(); pan.connect(out); out.connect(this.master); return { input, pan, out }; };
     const d = chan(), b = chan(), vo = chan();
     d.input.connect(d.pan); vo.input.connect(vo.pan);
@@ -1111,6 +1188,8 @@ class Engine {
     if (this.glue) { const g = clamp(song.glue == null ? 0.25 : song.glue, 0, 1); this.glue.comp.threshold.value = -2 - g * 30; this.glue.comp.ratio.value = 1 + g * 7; this.glue.makeup.gain.value = 1 + g * 0.6; const sm = clamp(song.smile || 0, 0, 1); this.glue.lo.gain.value = sm * 7; this.glue.mid.gain.value = -sm * 3.5; this.glue.hi.gain.value = sm * 7; }
     for (const id of TRACKS) this.set(id, this.opts.only && this.opts.only !== id ? 0 : song.levels[id].level, song.levels[id].pan);
   }
+  /* let what sounds from `t` for a couple of steps into the tail, to echo away */
+  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step * 3, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;
@@ -1249,6 +1328,12 @@ function playDrum(ctx, out, noise, lane, P, vel, t, choke, len) {
       for (let k = 0; k < 3; k++) { gain.setValueAtTime(lvl, t + k * 0.011); gain.exponentialRampToValueAtTime(lvl * 0.15, t + k * 0.011 + 0.009); }
       gain.setValueAtTime(lvl * 0.8, t + 0.033); gain.exponentialRampToValueAtTime(0.0005, t + 0.033 + d);
     });
+  } else if (lane === TOM) {
+    // a tom: a sine that falls onto its note, with a little skin at the start
+    const f = 115 * Math.pow(2, (P.tune - 0.5) * 2), d = 0.1 + P.decay * 0.55, o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(f * (1.5 + tone * 0.9), t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05 + (1 - tone) * 0.05);
+    env(o, 0.85, d); keep(o, d);
+    env(nz(900 + tone * 2500, 'bandpass', 0.8, 0.02), 0.2 + tone * 0.25, 0.02);
   } else if (lane === COW) {
     // a cowbell after the 808's: two square waves a fifth or so apart through a band-pass, a hard start and a short ring
     const d = 0.05 + P.decay * 0.5, mix = ctx.createGain(), bp = ctx.createBiquadFilter();
@@ -1440,12 +1525,12 @@ function voxSyllables(text) {
 if (typeof module !== "undefined") module.exports = {
   clamp, lerp, clone, mod, mulberry, nextSeed, rngFrom, weighted,
   NOTE_NAMES, SCALES, DARK_SCALES, SCALE_NAMES, degreeMidi,
-  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
+  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, TOM, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
   defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_MIN, VOICE_MODES, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genHats, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
-  METERS, METER_NAMES, barSteps, setMeter, lineLen, setLineLen, ALTS, ALT_CHANCE, PIC_ROWS, ARP_MODES, altStart, arpLine, pictureLine, binaryBits, binaryFill, altDraft,
+  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, ARP_MODES, altStart, arpLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, tapBeat, tapLine, pongLine, morseCode, morseFill, tiltAcid, altDraft, TEST_ALTS, startTest, nextTest,
   arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

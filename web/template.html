@@ -46,7 +46,7 @@
 :root[data-scheme="pink"] { --bg: #F5B5D3; --panel: #EFA4C8; --face: #EFA4C8; --well: #E08DB6; --felt: #E99CC1; --edge: #B4648D; --shadow: #B0608A; --cap-hi: #FFE9F3; --cap-lo: #F8C6DD; --ink: #2A0A1B; --muted: #6A3050; --hold: #C4005F; --on-ink: #FFFFFF; --c-movement: #B01E50; --c-rhythm: #B8401C; }
 :root[data-scheme="yellow"] { --bg: #F2D62E; --panel: #EACA1C; --face: #EACA1C; --well: #D4B50C; --felt: #DFC015; --edge: #9A8206; --shadow: #957E08; --cap-hi: #FFF6B8; --cap-lo: #F6E05C; --ink: #15120A; --muted: #564A06; --hold: #15120A; --on-ink: #FFD21F; --c-song: #8A4406; --c-pitch: #1C7A4C; }
 :root[data-scheme="acid"] { --bg: #BDEB2A; --panel: #AFDF1A; --face: #AFDF1A; --well: #9AC90C; --felt: #A5D414; --edge: #6C9206; --shadow: #698E06; --cap-hi: #EEFFB0; --cap-lo: #CBF154; --ink: #10160A; --muted: #3C4F08; --hold: #10160A; --on-ink: #B8FF1F; --c-pitch: #14693E; }
-:root[data-scheme="tb"] { --bg: #C9CCCF; --panel: #BCC0C3; --face: #BCC0C3; --well: #A9AEB2; --felt: #B3B7BB; --edge: #7C8288; --shadow: #787E84; --cap-hi: #F1F1EF; --cap-lo: #D4D6D5; --ink: #17191C; --muted: #454B52; --hold: #E8452C; --on-ink: #FFFFFF; }
+:root[data-scheme="indigo"] { --bg: #4A46B8; --panel: #3B379E; --face: #3B379E; --well: #2C2981; --felt: #423EAB; --edge: #7A76DA; --shadow: #1F1C63; --cap-hi: #6D69D6; --cap-lo: #524EBE; --ink: #F1F0FF; --muted: #BDBAF2; --track: rgba(255,255,255,.14); --now: #5CE6FF; --hold: #FFD21F; --on-ink: #15120A; --c-sound: #D3C2FF; --c-rhythm: #FFA07E; --c-pitch: #7FE8B4; --c-structure: #B0C2FF; --c-movement: #FF9AB5; --c-mix: #CBD2E4; --c-song: #FFBE73; --c-judge: #DAD6F0; color-scheme: dark; }
 html, body { height: 100%; }
 *, *::before, *::after { box-sizing: inherit; }
 body {
@@ -64,16 +64,16 @@ button { font-family: inherit; }
 .cap {
   position: relative; border: 1.5px solid var(--edge); border-radius: 10px;
   background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo));
-  color: var(--ink); cursor: pointer; box-shadow: 0 4px 0 var(--shadow);
+  color: var(--ink); cursor: pointer; box-shadow: 3px 4px 0 var(--shadow);
   transition: transform .07s, box-shadow .07s, background-color .12s;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
-.cap:active, .cap.pressed { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+.cap:active, .cap.pressed { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
 .cap:focus-visible { outline: 2px solid var(--hold); outline-offset: 3px; }
 .cap.lit, .cap[aria-pressed="true"] {
   background: var(--hold); color: var(--on-ink); border-color: transparent;
-  transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
+  transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
 }
 .cap:disabled { opacity: .35; cursor: default; }
 
@@ -84,7 +84,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 #play.lit .ic-stop { display: block; }
 .readout {
   flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; width: 52px; height: 38px; border-radius: 10px;
-  background: var(--well); border: 1.5px solid var(--edge); box-shadow: inset 0 2px 0 rgba(0,0,0,.12); user-select: none;
+  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); border: 1.5px solid var(--edge); box-shadow: 3px 4px 0 var(--shadow); user-select: none;
 }
 .readout b { font: 700 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .readout span { font: 600 8px/1 var(--font-ui); letter-spacing: .16em; color: var(--muted); }
@@ -97,7 +97,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .card {
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0;
   background: var(--face); border: 1.5px solid var(--edge); border-radius: 18px;
-  box-shadow: 0 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
+  box-shadow: 5px 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
   padding: 14px 14px 12px; transform-origin: 50% 60%; backface-visibility: hidden; overflow: hidden;
 }
 .card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--cc, var(--edge)); }
@@ -154,7 +154,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knob-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .knob-dial .trk { fill: none; stroke: var(--track); stroke-width: 4; stroke-linecap: round; }
 .knob-dial .val { fill: none; stroke: var(--accent, var(--ink)); stroke-width: 4; stroke-linecap: round; }
-.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 0 3px 0 var(--shadow); }
+.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 2px 3px 0 var(--shadow); }
 .knob-ptr { position: absolute; inset: 0; transform: rotate(var(--rot)); }
 .knob-ptr::after { content: ''; position: absolute; top: 10%; left: 50%; width: 2.5px; height: 30%; background: var(--ink); border-radius: 2px; transform: translateX(-50%); }
 .knob-value { font: 500 10.5px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
@@ -214,6 +214,22 @@ header .cap { width: 42px; height: 38px; flex: none; }
 /* steps the bar doesn't reach, and steps past the end of a shorter line */
 .cell.out, .bar.out, .scol.out, .picture i.out, .gates.bits i.out { opacity: .13; pointer-events: none; }
 .scol.past { opacity: .4; }
+/* one big pad to tap in time */
+.cap.tappad { width: 100%; max-width: 360px; height: min(190px, 26vh); border-radius: 18px; color: var(--muted); touch-action: none; }
+/* Pong: a bat on the left, the ball, and where the last rally went */
+.pong { position: relative; width: 100%; height: min(300px, 38vh); border-radius: 10px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; cursor: ns-resize; }
+.pong b { position: absolute; left: 3px; width: 6px; height: 34%; margin-bottom: -17%; border-radius: 3px; background: var(--ink); transform: translateY(0); }
+.pong i { position: absolute; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--hold); box-shadow: 0 0 0 2px var(--well); }
+.pong u { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 2px; background: var(--cc); opacity: .7; }
+/* the phone as two knobs: across is the cutoff, up is the resonance */
+.xy { position: relative; width: min(100%, 300px, 38vh); aspect-ratio: 1; border-radius: 16px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)); background-size: 1px 100%, 100% 1px; background-position: center; background-repeat: no-repeat; }
+.xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 2px 3px 0 var(--shadow); }
+/* the last card: play */
+.card.finale .tool { display: grid; align-content: center; justify-items: center; gap: 22px; }
+.card.finale h2 { justify-content: center; text-align: center; margin-left: 4px; }
+.cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 5px 7px 0 var(--shadow); }
+.cap.bigplay:active { box-shadow: 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
+.finalname { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); min-height: 1em; }
 /* a picture to draw: sixteen columns, twelve rows */
 .picture { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; width: 100%; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
 .picture i { border-radius: 3px; background: var(--well); border: 1px solid var(--edge); }
@@ -224,7 +240,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .gates.bits i.on { background: var(--hold); color: var(--on-ink); border-color: transparent; }
 .rootline { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--cc) 55%, transparent); pointer-events: none; }
 .gates { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
-.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 0 2px 0 var(--shadow); color: var(--muted); }
+.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 1px 2px 0 var(--shadow); color: var(--muted); }
 .cap.gate.lit { color: var(--on-ink); }
 .gate.none { height: 34px; }
 .gates.say .cap.gate { height: 96px; overflow: hidden; }
@@ -234,14 +250,15 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knobgrid.acid { --kd: clamp(64px, 19vw, 84px); max-width: 360px; gap: 16px 4px; }
 .mono.big { font: 600 26px/1 var(--font-mono); }
 .dragnum { cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dragnum.active, .cap.dragnum.active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
 .opt.dragnum small { letter-spacing: .14em; }
 /* after the cards: the map of every part */
 .card.map h2 { margin-left: 4px; justify-content: center; text-align: center; }
 .card.map { grid-template-rows: auto minmax(0, 1fr) auto; }
 .maprow { font: 600 10px/1 var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); align-self: center; }
 /* loop editors and the arrangement map */
-.grid.drums { grid-auto-rows: clamp(24px, 5vh, 44px); }
-.grid.drums.pick { grid-auto-rows: clamp(20px, 4.5vh, 40px); }
+.grid.drums { grid-auto-rows: clamp(22px, 4.6vh, 42px); }
+.grid.drums.pick { grid-auto-rows: clamp(18px, 4vh, 38px); }
 button.lanelbl { border: 0; background: none; padding: 0; height: 100%; text-align: left; cursor: pointer; border-radius: 4px; }
 button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left: 2px; }
 .cap.gate:disabled { opacity: .22; }
@@ -273,14 +290,14 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .sec.loop b { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .secs .gap { flex: 0 0 4px; }
 
-.kit { display: grid; gap: clamp(3px, 0.9vh, 10px); width: 100%; max-width: 400px; --accent: var(--cc); }
-.kitrow { display: grid; grid-template-columns: 84px repeat(4, minmax(0, 1fr)); gap: 2px; align-items: center; --kd: clamp(30px, 5vh, 50px); }
+.kit { display: grid; gap: clamp(1px, 0.5vh, 10px); width: 100%; max-width: 400px; --accent: var(--cc); }
+.kitrow { display: grid; grid-template-columns: 84px repeat(4, minmax(0, 1fr)); gap: 2px; align-items: center; --kd: clamp(22px, 3.9vh, 46px); }
 .kitrow .knob { gap: 1px; }
 .kitrow .knob .knob-label { display: none; }
 .kithead { --kd: 0px; }
 .kitrow .knob-value { font-size: 9.5px; }
 .kitpads { display: flex; gap: 4px; align-self: start; }
-.kitpads .cap.pad { flex: 1 1 0; min-width: 0; width: auto; height: clamp(30px, 5vh, 46px); border-radius: 9px; font-size: 9px; letter-spacing: .02em; padding: 0; }
+.kitpads .cap.pad { flex: 1 1 0; min-width: 0; width: auto; height: clamp(26px, 4.3vh, 46px); border-radius: 9px; font-size: 9px; letter-spacing: .02em; padding: 0; }
 .faders:has(.glue) { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 340px; }
 .fader.glue { align-content: center; --kd: 76px; }
 .arrsec { position: relative; }
@@ -317,7 +334,7 @@ body.typing .card { grid-template-rows: auto auto auto; }
 .vol:focus-visible { box-shadow: 0 0 0 2px var(--hold); }
 .arrsec s.hd { position: absolute; left: 0; top: 0; height: 3px; background: var(--c-rhythm); opacity: .5; border-radius: 6px 0 0 0; text-decoration: none; }
 .arrsec i.mt { opacity: .45; }
-.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0 2px 0 var(--shadow); }
+.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 1px 2px 0 var(--shadow); }
 .secs { display: flex; gap: 6px; height: 40px; }
 .sec {
   flex: 0 1 64px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: var(--well); padding: 4px 5px;
@@ -342,7 +359,7 @@ body.typing .card { grid-template-rows: auto auto auto; }
 /* ---------- sheet (new song, theme) ---------- */
 .sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.45); z-index: 50; }
 .sheet.open { display: grid; }
-.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 0 6px 0 var(--shadow); min-width: 260px; }
+.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 5px 6px 0 var(--shadow); min-width: 260px; }
 .sheet .row { display: flex; gap: 12px; }
 .sheet .cap { width: 64px; height: 56px; }
 .sheet .cap.sw { width: 46px; height: 46px; padding: 0; }
@@ -395,27 +412,29 @@ body.typing .card { grid-template-rows: auto auto auto; }
       <button class="cap" type="button" id="newOpen" aria-label="Start a new track" title="New track">
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7.5 15.5a3.5 3.5 0 1 1 0-7c3 0 6 7 9 7a3.5 3.5 0 1 0 0-7c-3 0-6 7-9 7z"/></svg>
       </button>
+      <button class="cap" type="button" id="testOpen" aria-label="New track, testing every odd card" title="Test the odd cards">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>
+      </button>
     </div>
   </div>
 </div>
 <div class="sheet" id="look" role="dialog" aria-label="Look">
   <div class="panel">
     <div class="row swatches">
-      <button class="cap sw" type="button" data-scheme="console" aria-label="Console" title="Console"><i style="background:#8D97AA"></i></button>
+      <button class="cap sw" type="button" data-scheme="console" aria-label="Grey" title="Grey"><i style="background:#CDD2DB"></i></button>
       <button class="cap sw" type="button" data-scheme="dark" aria-label="Dark grey" title="Dark grey"><i style="background:#1A1B1D"></i></button>
-      <button class="cap sw" type="button" data-scheme="pink" aria-label="Pink" title="Pink"><i style="background:#FF4FA3"></i></button>
-      <button class="cap sw" type="button" data-scheme="yellow" aria-label="Yellow" title="Yellow"><i style="background:#FFD21F"></i></button>
-      <button class="cap sw" type="button" data-scheme="acid" aria-label="Acid green" title="Acid green"><i style="background:#A8F01A"></i></button>
-      <button class="cap sw" type="button" data-scheme="tb" aria-label="Silver box" title="Silver box"><i style="background:linear-gradient(180deg,#D9DBDD 0 62%,#E8452C 62%)"></i></button>
+      <button class="cap sw" type="button" data-scheme="pink" aria-label="Pink" title="Pink"><i style="background:#EFA4C8"></i></button>
+      <button class="cap sw" type="button" data-scheme="yellow" aria-label="Yellow" title="Yellow"><i style="background:#EACA1C"></i></button>
+      <button class="cap sw" type="button" data-scheme="acid" aria-label="Acid green" title="Acid green"><i style="background:#AFDF1A"></i></button>
+      <button class="cap sw" type="button" data-scheme="indigo" aria-label="Indigo" title="Indigo"><i style="background:#3B379E"></i></button>
     </div>
     <div class="row swatches hi">
       <button class="cap sw" type="button" data-hi="yellow" aria-label="Highlight: yellow" title="Highlight: yellow"><i style="background:#FFD21F"></i></button>
       <button class="cap sw" type="button" data-hi="pink" aria-label="Highlight: pink" title="Highlight: pink"><i style="background:#FF2E93"></i></button>
       <button class="cap sw" type="button" data-hi="acid" aria-label="Highlight: acid green" title="Highlight: acid green"><i style="background:#B8FF1F"></i></button>
-      <button class="cap sw" type="button" data-hi="red" aria-label="Highlight: red" title="Highlight: red"><i style="background:#FF5A3C"></i></button>
+      <button class="cap sw" type="button" data-hi="red" aria-label="Highlight: 303 red" title="Highlight: 303 red"><i style="background:#E8452C"></i></button>
       <button class="cap sw" type="button" data-hi="violet" aria-label="Highlight: violet" title="Highlight: violet"><i style="background:#9B6BFF"></i></button>
-      <button class="cap sw" type="button" data-hi="white" aria-label="Highlight: white" title="Highlight: white"><i style="background:#FFFFFF"></i></button>
-      <button class="cap sw" type="button" data-hi="black" aria-label="Highlight: black" title="Highlight: black"><i style="background:#15120A"></i></button>
+      <button class="cap sw" type="button" data-hi="blue" aria-label="Highlight: blue" title="Highlight: blue"><i style="background:#2F6BFF"></i></button>
     </div>
   </div>
 </div>
