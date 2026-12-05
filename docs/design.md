@@ -1,5 +1,7 @@
 # Mono — Handoff Brief
 
+> **Revision 4.** Two beats instead of sparser and busier edits; drop-outs, sound changes and the echo are the arranger's decisions, not cards. Drum sounds on one card, with a second set; tempo is tapped or dragged.
+>
 > **Revision 3.** No named sections. The cards make loops (a beat, its second bar, a sparser and a busier edit, fills, drop-outs; a bassline and two variations) and the app writes the arrangement from them when the cards are done. Each loop then opens on one screen. `CLAUDE.md` has the current rules.
 >
 > **Revision 2.** Pared down, for now, to acid tracks only: a drum machine and a 303-style bass, no chords, no lead, drive as the only effect. Card titles are one sentence. After the cards, the whole arrangement plays and any part can be opened again from a map. `CLAUDE.md` has the current rules.

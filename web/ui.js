@@ -154,31 +154,34 @@
   };
   const padIcon = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const TOOLS = {};
-  const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Hat', 'Open hat', 'Perc'];
-  const BEAT_WORD = { main: 'the beat', sparse: 'the sparse beat', busy: 'the busy beat' };
+  const DRUM_NAMES = ['Kick', 'Snare', 'Clap', 'Rim', 'Hat', 'Open hat'];
+  const BEAT_WORD = { a: 'the beat', b: 'the second beat' };
   const LINE_WORD = { main: 'the bassline', b: 'the second bassline', c: 'the third bassline' };
 
-  /* ---------- drum sounds: one card per drum (the hats share one set) ---------- */
+  /* ---------- drum sounds: every drum on one card (the hats share one set) ---------- */
   const DRUM_KNOBS = [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['drive', 'Drive']];
   function drumKnobs(root, voice, lane, cls) {
     const g = h('div', 'knobgrid ' + cls); g.style.setProperty('--cols', 4);
     for (const [key, label] of DRUM_KNOBS) knob(g, { label, value: voice[key], onInput: (v) => { voice[key] = v; changed(false); autoAudition('drums', lane); }, onEnd: () => changed(true) });
     root.appendChild(g);
   }
-  function drumSound(lanes) {
-    return (card, root) => {
-      const pads = h('div', 'keys');
-      for (const lane of lanes) {
-        const pad = cap(pads, lanes.length > 1 ? `<b>${DRUM_NAMES[lane]}</b>` : padIcon, () => {}, { cls: 'pad', label: 'Hear the ' + DRUM_NAMES[lane].toLowerCase() });
-        pad.addEventListener('pointerdown', () => auditionDrum(lane));
+  const KIT_ROWS = [0, 1, 2, RIM, HAT];
+  TOOLS.kit = TOOLS.kitAlt = {
+    build(card, root) {
+      const d = card.draft, box = h('div', 'kit');
+      for (const lane of KIT_ROWS) {
+        const row = h('div', 'kitrow'), pads = h('div', 'kitpads');
+        for (const l of lane === HAT ? [HAT, OPEN] : [lane]) {
+          const pad = cap(pads, `<b>${l === OPEN ? 'Open' : DRUM_NAMES[l]}</b>`, () => {}, { cls: 'pad', label: 'Hear the ' + DRUM_NAMES[l].toLowerCase() });
+          pad.addEventListener('pointerdown', () => auditionDrum(l));
+        }
+        row.appendChild(pads);
+        for (const [key, label] of DRUM_KNOBS) knob(row, { label, value: d[lane][key], onInput: (v) => { d[lane][key] = v; if (lane === HAT) d[OPEN][key] = v; changed(false); autoAudition('drums', lane); }, onEnd: () => changed(true) });
+        box.appendChild(row);
       }
-      root.appendChild(pads);
-      drumKnobs(root, card.draft, lanes[0], 'drumknobs');
-    };
-  }
-  for (const id of Object.keys(DRUM_CARDS)) TOOLS[id] = { build: drumSound(DRUM_CARDS[id]) };
-  const altLanes = (card) => (card.target.lane === HAT || card.target.lane === OPEN ? [HAT, OPEN] : [card.target.lane]);
-  TOOLS.drumAlt = { build: (card, root) => drumSound(altLanes(card))(card, root) };
+      root.appendChild(box);
+    },
+  };
 
   /* ---------- the acid bass: a 303's front panel ---------- */
   const ACID_LABEL = { cutoff: 'Cutoff', res: 'Resonance', env: 'Env mod', dec: 'Decay', accent: 'Accent' };
@@ -254,10 +257,34 @@
     grid.addEventListener('pointerup', stop); grid.addEventListener('pointerleave', stop); grid.addEventListener('pointercancel', stop);
     root.appendChild(grid);
   }
-  TOOLS.beat = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
-  TOOLS.beat2 = { build: (card, root) => drumGrid(root, card.draft, { bar: 1 }) };
+  TOOLS.beat = TOOLS.beatB = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
+  TOOLS.beat2 = TOOLS.beatB2 = { build: (card, root) => drumGrid(root, card.draft, { bar: 1 }) };
   TOOLS.fill = { build: (card, root) => drumGrid(root, card.draft) };
-  TOOLS.sparse = TOOLS.busy = { build: (card, root) => drumGrid(root, card.draft) };
+  /* how hard each hit lands: pick a drum, drag a bar per hit. The hats come first. */
+  let dynLane = HAT;
+  TOOLS.dynamics = {
+    build(card, root) {
+      const d = card.draft, has = (l) => !!l && l.some((v) => v != null);
+      if (!has(d[dynLane])) dynLane = [HAT, OPEN, 0, 1, 2, RIM].find((l) => has(d[l])) || 0;
+      const k = h('div', 'keys');
+      for (let li = 0; li < d.length; li++) if (has(d[li])) cap(k, DRUM_NAMES[li].split(' ')[0], () => { dynLane = li; refreshTool(); }, { cls: 'sm', lit: li === dynLane, label: DRUM_NAMES[li] });
+      root.appendChild(k);
+      const lane = d[dynLane], len = lane.length;
+      if (len > 16) barKeys(root, len / 16); else barView = 0;
+      const off = (len > 16 ? barView : 0) * 16;
+      const g = h('div', 'bars'); g.style.gridTemplateColumns = 'repeat(16, minmax(0, 1fr))';
+      const cells = [];
+      for (let j = 0; j < 16; j++) { const b = h('div', 'bar' + (j % 4 === 0 ? ' beat' : ''), '<i></i>'); b.dataset.step = j; if (len > 16) b.dataset.bar = barView; g.appendChild(b); cells.push(b); }
+      const paint = () => cells.forEach((b, j) => { const v = lane[off + j]; b.classList.toggle('none', v == null); b.firstChild.style.height = (v == null ? 0 : v * 100) + '%'; });
+      let id = null;
+      const at = (e) => { const r = g.getBoundingClientRect(), j = clamp(Math.floor((e.clientX - r.left) / r.width * 16), 0, 15); if (lane[off + j] == null) return; lane[off + j] = Math.round(clamp(1 - (e.clientY - r.top) / r.height, 0.05, 1) * 100) / 100; paint(); changed(false); };
+      g.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { g.setPointerCapture(id); } catch (_) {} at(e); });
+      g.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+      const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
+      g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+      paint(); root.appendChild(g);
+    },
+  };
   /* after the cards: a bar of drums and, for the drum picked on the left, its sound */
   TOOLS.editBeat = {
     build(card, root) {
@@ -364,24 +391,24 @@
 
   /* ---------- song ---------- */
   TOOLS.key = { build: pickTool((o) => `${NOTE_NAMES[o.key]}<small>${SCALE_NAMES[o.scale]}</small>`, (o) => auditionScale(o)) };
+  /* tempo: tap it, or drag the number */
   let taps = [];
   TOOLS.tempo = {
     build(card, root) {
-      const grid = h('div', 'opts'), res = () => card.result || {};
-      const relight = () => { [...grid.children].forEach((x, i) => x.classList.toggle('lit', i < 2 ? res().pick === i : false)); box.classList.toggle('lit', res().tap != null); num.textContent = res().tap != null ? res().tap : song.tempo; };
-      card.options.forEach((o, i) => cap(grid, `<span class="mono big">${o.bpm}</span>`, () => { card.result = { pick: i }; relight(); changed(true); }, { cls: 'opt' }));
+      const grid = h('div', 'opts two');
+      const show = () => { num.textContent = card.draft; box.classList.toggle('lit', card.draft !== card.given); };
       cap(grid, 'TAP', () => {
         const t = performance.now(); taps = taps.filter((x) => t - x < 2500); taps.push(t);
-        if (taps.length >= 3) { const gaps = taps.slice(1).map((x, i) => x - taps[i]); card.result = { tap: Math.round(clamp(60000 / (gaps.reduce((a, c) => a + c, 0) / gaps.length), TEMPO_MIN, TEMPO_MAX)) }; relight(); changed(true); }
+        if (taps.length >= 3) { const gaps = taps.slice(1).map((x, i) => x - taps[i]); card.draft = Math.round(clamp(60000 / (gaps.reduce((a, c) => a + c, 0) / gaps.length), TEMPO_MIN, TEMPO_MAX)); show(); changed(true); }
       }, { cls: 'opt', label: 'Tap the tempo' });
       const box = h('div', 'cap opt dragnum', '<span class="mono big"></span><small>BPM</small>'); box.tabIndex = 0; box.setAttribute('role', 'slider'); box.setAttribute('aria-label', 'Tempo');
       const num = box.firstChild;
       let drag = null;
-      box.addEventListener('pointerdown', (e) => { e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, y: e.clientY, from: res().tap != null ? res().tap : res().pick != null ? card.options[res().pick].bpm : song.tempo }; });
-      box.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const v = Math.round(clamp(drag.from + (drag.y - e.clientY) / 3, TEMPO_MIN, TEMPO_MAX)); if (v === res().tap) return; card.result = { tap: v }; relight(); changed(false); });
+      box.addEventListener('pointerdown', (e) => { e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, y: e.clientY, from: card.draft }; });
+      box.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const v = Math.round(clamp(drag.from + (drag.y - e.clientY) / 3, TEMPO_MIN, TEMPO_MAX)); if (v === card.draft) return; card.draft = v; show(); changed(false); });
       const end = (e) => { if (!drag || drag.id !== e.pointerId) return; drag = null; changed(true); };
       box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
-      grid.appendChild(box); root.appendChild(grid); relight();
+      grid.appendChild(box); root.appendChild(grid); show();
     },
   };
   TOOLS.swing = {
@@ -393,17 +420,6 @@
       i.addEventListener('input', () => { card.draft = i.value; changed(false); });
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { i.blur(); finish(); } });
       root.appendChild(i);
-    },
-  };
-  /* what drops out: each drum of the beat, and the bass. Lit = plays. */
-  TOOLS.drop = {
-    build(card, root) {
-      const d = card.draft, k = h('div', 'mutekeys');
-      for (const m of mutables(song, card.target.beat)) {
-        const name = m.track ? TRACK_NAMES[m.track] : DRUM_NAMES[m.lane];
-        const b = cap(k, `<b>${name}</b><i></i>`, () => { d.mutes[m.key] = !d.mutes[m.key]; b.classList.toggle('lit', !d.mutes[m.key]); b.classList.toggle('muted', !!d.mutes[m.key]); changed(true); }, { lit: !d.mutes[m.key], cls: d.mutes[m.key] ? 'muted' : '', label: name });
-      }
-      root.appendChild(k);
     },
   };
   /* the sweep, in two parts: the filter where it starts, then where it ends.
@@ -431,6 +447,10 @@
         knob(col, { label: 'Pan', value: d.pan, min: -1, max: 1, bipolar: true, fmt: (v) => (Math.abs(v) < 0.02 ? 'C' : (v < 0 ? 'L' : 'R') + Math.round(Math.abs(v) * 100)), onInput: (v) => { d.pan = v; changed(false); }, onEnd: () => changed(true) });
         g.appendChild(col);
       }
+      // one control for the bus compressor
+      const col = h('div', 'fader glue'); col.appendChild(h('b', 'fname', 'Glue'));
+      knob(col, { label: 'Master', value: card.draft.glue, onInput: (v) => { card.draft.glue = v; changed(false); }, onEnd: () => changed(true) });
+      g.appendChild(col);
       root.appendChild(g);
     },
   };
@@ -443,13 +463,12 @@
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
     tempo: () => 'Set the tempo', key: () => 'Choose the key', swing: () => 'Set the swing', name: () => 'Name the track', levels: () => 'Balance the drums and the bass',
-    kick: () => 'Shape the kick drum', snare: () => 'Shape the snare', clap: () => 'Shape the clap', hats: () => 'Shape the hi-hats', perc: () => 'Shape the percussion',
-    bass: () => 'Dial in the acid bass', drive: () => 'Add drive to the bass', delay: () => 'Add an echo to the bass',
-    bassAlt: () => 'Dial in a second bass sound to switch to',
-    drumAlt: (c) => `Shape a second ${c.target.lane === HAT ? 'hi-hat' : DRUM_NAMES[c.target.lane].toLowerCase()} to switch to`,
+    kit: () => 'Dial in the drum sounds', kitAlt: () => 'Dial in a second set of drum sounds',
+    bass: () => 'Dial in the acid bass', bassAlt: () => 'Dial in a second bass sound',
+    drive: () => 'Add drive to the bass', delay: () => 'Set the echo on the bass at its most',
     beat: () => 'Program one bar of drums', beat2: () => 'Change the beat for its second bar',
-    sparse: () => 'Strip the beat down to a sparser one', busy: () => 'Build the beat up into a busier one',
-    fill: (c) => `Program a fill to end ${beatOf(c)}`, drop: (c) => `Choose what drops out of ${beatOf(c)}`,
+    beatB: () => 'Program a second, different beat', beatB2: () => 'Change the second beat for its second bar',
+    fill: (c) => `Program a fill to end ${beatOf(c)}`, dynamics: (c) => `Set how hard each hit lands in ${beatOf(c)}`,
     line: () => 'Write one bar of bassline', line2: () => 'Change the bassline into a second one', line3: () => 'Change the bassline into a third one',
     feel: (c) => `Add accents and slides to ${lineOf(c)}`, octaves: (c) => `Flip notes of ${lineOf(c)} up or down an octave`, transpose: (c) => `Transpose ${lineOf(c)}`,
     sweep: (c) => ((c.draft || c.given).at ? 'Set the filter for the end of the sweep' : 'Set the filter for the start of the sweep'),
@@ -523,11 +542,11 @@
     ensureDraft(song.current);
     retitle(); refreshTool(); renderHeader(); replan(false);
     const c = song.current;
-    if (c.task === 'bass' || c.task === 'bassAlt') autoAudition('bass'); else if (DRUM_CARDS[c.task]) autoAudition('drums', DRUM_CARDS[c.task][0]); else if (c.task === 'drumAlt') autoAudition('drums', c.target.lane);
+    if (c.task === 'bass' || c.task === 'bassAlt') autoAudition('bass');
   }
 
   /* ---------- after the cards: the arrangement the app wrote, and a way into every loop ---------- */
-  const BEAT_KEY = { main: 'Beat', sparse: 'Sparse', busy: 'Busy' }, LINE_NO = { main: 1, b: 2, c: 3 };
+  const BEAT_KEY = { a: 'Beat A', b: 'Beat B' }, LINE_NO = { main: 1, b: 2, c: 3 };
   const DIE = '<span class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
   function showMap(anim) {
     const table = $('#table'), el = h('div', 'card map');
@@ -536,7 +555,7 @@
     const body = h('div', 'mapbody');
     const arr = h('div', 'arr');
     (song.arr || []).forEach((sc, k) => {
-      const b = h('button', 'arrsec', `<b>${BEAT_KEY[sc.beat][0]}${sc.beat === 'sparse' ? '−' : sc.beat === 'busy' ? '+' : ''}</b><i>${sc.line ? LINE_NO[sc.line] : '·'}</i><u class="${sc.sweep ? 'sw' : ''}${sc.drop != null ? ' dr' : ''}${sc.fill != null ? ' fl' : ''}"></u>`);
+      const b = h('button', 'arrsec', `<b class="${sc.mute ? 'mt' : ''}">${sc.beat.toUpperCase()}</b><i>${sc.line ? LINE_NO[sc.line] : '·'}</i><u class="${sc.sweep != null ? 'sw' : ''}"></u>`);
       b.type = 'button'; b.style.flexGrow = sc.bars; b.dataset.sec = k; b.setAttribute('aria-label', `Section ${k + 1}, ${sc.bars} bars`);
       b.addEventListener('click', () => { listen = listen && listen.sec === k ? null : { sec: k }; if (!playing) start(); else replan(true); });
       arr.appendChild(b);
@@ -548,12 +567,12 @@
     const dr = row('Drums', 'rhythm');
     for (const b of madeBeats(song)) { const bars = song.beats[b][0].length / 16; for (let k = 0; k < bars; k++) key(dr, BEAT_KEY[b] + (bars > 1 ? ' ' + (k + 1) : ''), 'editBeat', { beat: b, bar: k }); }
     song.fills.forEach((f, i) => key(dr, 'Fill ' + (i + 1), 'editBeat', { fill: i }));
-    song.drops.forEach((d, i) => key(dr, 'Drop ' + (i + 1), 'drop', { beat: d.of, index: i }));
-    if (song.kitAlt) key(dr, DRUM_NAMES[song.kitAlt.lane].split(' ')[0] + ' 2', 'drumAlt', {});
+    for (const b of madeBeats(song)) key(dr, 'Hits ' + b.toUpperCase(), 'dynamics', { beat: b });
+    key(dr, 'Sounds', 'kit', {}); key(dr, 'Sounds 2', 'kitAlt', {});
     const bs = row('Bass', 'pitch');
     for (const l of madeLines(song)) key(bs, 'Line ' + LINE_NO[l], 'editLine', { line: l });
     key(bs, 'Sweep', 'sweep', {});
-    if (song.acidAlt) key(bs, 'Sound 2', 'bassAlt', {});
+    key(bs, 'Sound 2', 'bassAlt', {});
     const sg = row('Track', 'song');
     for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['swing', 'Swing'], ['levels', 'Levels'], ['name', 'Name']]) key(sg, label, id, {});
     el.appendChild(body);
@@ -726,8 +745,7 @@
   function voiceFor(lane) {
     const c = song.current;
     if (c && c.draft) {
-      if (DRUM_CARDS[c.task] && DRUM_CARDS[c.task].includes(lane)) return c.draft;
-      if (c.task === 'drumAlt' && sameDrum(c.target.lane, lane)) return c.draft;
+      if (c.task === 'kit' || c.task === 'kitAlt') return c.draft[lane === OPEN ? HAT : lane];
       if (c.task === 'editBeat') return c.draft.voices[lane === OPEN ? HAT : lane];
     }
     return song.kit.voices[lane];

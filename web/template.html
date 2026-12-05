@@ -267,6 +267,18 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .sec.loop b { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .secs .gap { flex: 0 0 4px; }
 
+.kit { display: grid; gap: clamp(3px, 0.9vh, 10px); width: 100%; max-width: 400px; --accent: var(--cc); }
+.kitrow { display: grid; grid-template-columns: 84px repeat(4, minmax(0, 1fr)); gap: 2px; align-items: center; --kd: clamp(30px, 5vh, 50px); }
+.kitrow .knob { gap: 1px; }
+.kitrow:not(:last-child) .knob-label { display: none; }
+.kitrow .knob-value { font-size: 9.5px; }
+.kitpads { display: flex; gap: 4px; align-self: start; }
+.kitpads .cap.pad { flex: 1 1 0; min-width: 0; width: auto; height: clamp(30px, 5vh, 46px); border-radius: 9px; font-size: 9px; letter-spacing: .02em; padding: 0; }
+.faders:has(.glue) { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 340px; }
+.fader.glue { align-content: center; --kd: 76px; }
+.arrsec b.mt { opacity: .45; }
+.bar.none { opacity: .3; }
+.tool .bars { height: clamp(110px, 44vh - 152px, 260px); }
 /* ---------- reroll: the one helper, a die and how many are left ---------- */
 #rerollBtn { width: 88px; height: 50px; border-radius: 14px; gap: 9px; font: 700 15px/1 var(--font-mono); }
 .die { width: 26px; height: 26px; border-radius: 6px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; background: #F7F9FC; border: 1px solid var(--edge); }
