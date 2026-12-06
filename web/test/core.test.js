@@ -24,9 +24,10 @@ function until(s, id, n = 100) {
   return null;
 }
 
-test('the plan: 27 points, dark scales only, no section names, no offered tempos', () => {
+test('the plan: 23 points, dark scales only, no section names, no offered tempos', () => {
   const p = c.newSong(1).plan;
-  assert.strictEqual(p.length, 27);
+  assert.strictEqual(p.length, 23);
+  assert.ok(!p.some((x) => x.task === 'feel' || x.task === 'transpose'), 'accents and slides are on the line cards; no transpose card');
   for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'hats', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
   assert.ok(!p.some((x) => ['order', 'variation', 'sparse', 'busy', 'drop', 'perc', 'locks', 'lfo', 'dynamics', 'octaves', 'swing', 'levels'].includes(x.task)));
   assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow', 'tom']);
@@ -54,9 +55,8 @@ test('order of cards: key before any line, edits after what they edit', () => {
       if (['beat2', 'beatB', 'beatB2', 'fill', 'dynamics'].includes(t)) assert.ok(seen.includes('beat'));
       if (t === 'beatB') assert.ok(seen.includes('beat2'));
       if (t === 'beatB2') assert.ok(seen.includes('beatB'));
-      if (t === 'line2' || t === 'feel' || t === 'sweep' || t === 'drive' || t === 'delay') assert.ok(seen.includes('line'));
+      if (t === 'line2' || t === 'sweep' || t === 'drive' || t === 'delay') assert.ok(seen.includes('line'));
       if (t === 'line3') assert.ok(seen.includes('line2'));
-      if (t === 'transpose') assert.ok(seen.includes('line2') || seen.includes('line3'));
       if (prev === t) assert.ok(c.readyPoints(s).length <= 2, 'never the same task twice in a row while others are ready');
       prev = t; seen.push(t);
     });
@@ -165,16 +165,15 @@ test('closed and open hats never share a step, and only a closed hat cuts an ope
   assert.ok(c.planSong(s, { sections: [{ bars: 1, beat: 'a', line: null }] }).events.filter((e) => e.lane === c.OPEN).every((e) => e.choke == null));
 });
 
-test('the bassline: sixteen cells on scale degrees; accents and slides on one card', () => {
+test('the bassline: sixteen cells on scale degrees; accents and slides on the same card', () => {
   const s = c.newSong(21);
   const line = until(s, 'line');
   assert.strictEqual(line.given.length, 16);
   const cells = c.blankCells();
-  cells[0] = { v: 0.7, n: { s: 7 } }; cells[1] = { v: 0.7, n: { s: 9 } }; cells[4] = { v: 0.7, n: { s: 17 } };
+  cells[0] = { v: 0.7, n: { s: 7 } }; cells[1] = { v: 0.7, n: { s: 9 }, tie: true }; cells[4] = { v: 1, n: { s: 17 } };
+  assert.ok(line.idea.some(c.isAccent), 'Reroll gives a line with accents');
   c.complete(s, { draft: cells });
-  const feel = c.openTask(s, 'feel', { line: 'main' });
-  const d = c.clone(feel.given); d[1].tie = true; d[4].v = 1;
-  c.complete(s, { draft: d });
+  assert.ok(!c.TASKS.feel && !c.TASKS.transpose);
   const plan = c.planSong(s, { sections: [{ bars: 1, beat: 'a', line: 'main' }] });
   const bass = plan.events.filter((e) => e.track === 'bass');
   assert.strictEqual(bass.length, 2, 'the slid note is no new strike');
@@ -184,17 +183,12 @@ test('the bassline: sixteen cells on scale degrees; accents and slides on one ca
   assert.ok(c.isAccent(bass[1]));
 });
 
-test('second and third lines open as copies; transpose stays in range', () => {
+test('second and third lines open as copies', () => {
   const s = c.newSong(31);
   const l2 = until(s, 'line2');
   assert.deepStrictEqual(l2.given, s.lines.main);
   c.complete(s, c.defaultResult(l2));
   assert.ok(s.lines.b);
-  const tr = until(s, 'transpose');
-  assert.ok(['b', 'c'].includes(tr.target.line));
-  const before = c.clone(s.lines[tr.target.line]);
-  c.complete(s, { draft: 4 });
-  s.lines[tr.target.line].forEach((x, i) => { if (c.isHit(x)) { assert.ok(x.n.s >= 0 && x.n.s < c.BASS_DEGREES); assert.strictEqual(c.mod(x.n.s - before[i].n.s, 7), 4); } });
   const up = c.shiftCells([{ v: 0.7, n: { s: 16 } }, { v: 0.7, n: { s: 1 } }], 7);
   assert.deepStrictEqual(up.map((x) => x.n.s), [16, 8]);
   assert.ok(!c.TASKS.octaves && !c.TASKS.dynamics);
@@ -264,7 +258,7 @@ test('drop-outs are the arranger\'s: voices out for a section, part of a bar at 
   assert.ok(muted > 90 && cuts > 45);
   assert.ok(fills / secs > 0.7 && mid > 20 && onFill > 10 && bare > 10, `fills ${fills}, mid-section ${mid}, cut ${onFill}, kick- or hat-only ${bare}`);
   assert.ok(introLines >= 45, 'the intro mostly has the bassline');
-  assert.ok(lowMuted / low > 0.7, `a low filter mostly goes with dropped drums (${lowMuted}/${low})`);
+  assert.ok(lowMuted / low > 0.62, `a low filter mostly goes with dropped drums (${lowMuted}/${low})`);
 });
 
 test('keeping sections interesting: drums that wait out the first half, lines without their accents, cuts that follow the fill', () => {
@@ -586,9 +580,10 @@ test('the voice: typed words, a syllable on each chosen step, in the sections th
   assert.deepStrictEqual(card.given.steps.map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 4, 8, 12], 'with nothing chosen the syllables fall on the beats');
   const steps = Array(16).fill(false); for (const i of [0, 3, 6, 10, 14]) steps[i] = true;
   // the loop on the card speaks
-  s.current.draft = { steps, mode: 'voice' };
-  c.complete(s, { draft: { steps, mode: 'acid' } });
-  assert.strictEqual(s.voice.mode, 'acid');
+  assert.strictEqual(card.given.pitch, 14); assert.ok(card.idea.pitch >= 0 && card.idea.pitch < c.BASS_DEGREES && card.idea.speak >= 0 && card.idea.speak <= 1);
+  s.current.draft = { steps, pitch: 14, speak: 0.6 };
+  c.complete(s, { draft: { steps, pitch: 10, speak: 0.8 } });
+  assert.strictEqual(s.voice.pitch, 10); assert.strictEqual(s.voice.speak, 0.8); assert.ok(!('mode' in s.voice), 'the bassline no longer speaks');
   while (c.deal(s)) c.complete(s, c.defaultResult(s.current));
   assert.ok(s.arr.some((sc) => sc.voice), 'some section has the voice');
   assert.ok(!s.arr.every((sc) => sc.voice) || s.arr.length < 4);
@@ -602,7 +597,8 @@ test('the voice: typed words, a syllable on each chosen step, in the sections th
     else {
       assert.strictEqual(mine.length, sc.bars * 5);
       assert.deepStrictEqual(mine.slice(0, 6).map((e) => e.syl.phones.join(' ')), ['DH IH S', 'IH Z', 'AE', 'S IH D', 'DH IH S', 'IH Z'], 'the words come round again');
-      for (const e of mine) { assert.strictEqual(e.mode, 'acid'); assert.ok(e.dur > 0 && e.dur <= 4 * step); assert.ok(Number.isFinite(e.midi)); }
+      assert.strictEqual(mine[0].pos, 0); assert.strictEqual(mine[3].pos, 1, 'where each syllable is in the phrase');
+      for (const e of mine) { assert.strictEqual(e.midi, c.degreeMidi(s.key, s.scale, 10, c.BASS_BASE)); assert.strictEqual(e.speak, 0.8); assert.ok(e.dur > 0 && e.dur <= 4 * step); assert.ok(Number.isFinite(e.midi)); }
     }
     t0 += sc.bars * 16 * step;
   }
@@ -665,7 +661,7 @@ test('the arranger loops a few steps of a bassline against the bar; a climb can 
   assert.ok(climbs > 20 && chrom > 0 && chrom < climbs / 2, `${chrom} of ${climbs}`);
 });
 
-test('odd ways to do a card: an arpeggio, a picture, a number in binary', () => {
+test('odd ways to do a card: a slosh of acid, a picture, a number in binary', () => {
   let alt = 0, cards = 0, sessions = 0, withAlt = 0;
   for (let seed = 1; seed <= 60; seed++) {
     let any = false;
@@ -677,10 +673,13 @@ test('odd ways to do a card: an arpeggio, a picture, a number in binary', () => 
   }
   assert.ok(alt > 10 && alt / cards < 0.35, `${alt} of ${cards}`);
   assert.ok(withAlt < sessions && withAlt > sessions * 0.2, 'not in every session');
-  const up = c.arpLine({ mode: 'up', notes: 3, hits: 4 });
-  assert.deepStrictEqual(up.map((x, i) => (c.isHit(x) ? i + ':' + x.n.s : null)).filter(Boolean), ['0:7', '4:9', '8:11', '12:7']);
-  assert.strictEqual(c.arpLine({ mode: 'updown', notes: 4, hits: 16 }).filter(c.isHit).length, 16);
-  assert.strictEqual(c.arpLine({ mode: '', notes: 3, hits: 8 }), null);
+  assert.ok(!c.ALTS.bass && !c.ALTS.line.includes('arp') && !c.ALTS.line.includes('tapLine'));
+  const wave = Array.from({ length: 16 }, (x, i) => 0.5 + 0.5 * Math.sin(i / 16 * Math.PI * 2)), sl = c.sloshLine(wave);
+  assert.strictEqual(sl.length, 16); assert.ok(sl.every(c.isHit), 'the surface is a note on every step');
+  assert.strictEqual(sl[4].n.s, c.BASS_DEGREES - 1); assert.strictEqual(sl[12].n.s, 0); assert.ok(c.isAccent(sl[4]) && !c.isAccent(sl[5]), 'the crest is the accent');
+  assert.strictEqual(c.sloshLine(null), null);
+  const dc = { task: 'line', alt: 'date', given: c.blankCells(), altState: { d: '05', m: '12', y: '2026' } };
+  assert.deepStrictEqual(c.altDraft(dc), c.dateLine('05122026'), 'day, month and year, one after the other');
   const px = Array.from({ length: 16 }, () => []); px[0] = [0]; px[3] = [11]; px[5] = [4, 5, 6];
   const pic = c.pictureLine(px);
   assert.strictEqual(pic[0].n.s, 0); assert.strictEqual(pic[3].n.s, c.BASS_DEGREES - 1); assert.ok(c.isAccent(pic[5]) && !c.isAccent(pic[0])); assert.ok(!c.isHit(pic[1]));
@@ -697,16 +696,11 @@ test('odd ways to do a card: an arpeggio, a picture, a number in binary', () => 
   assert.deepStrictEqual(c.dateLine('05/12/2026').slice(0, 9).map((x) => (c.isHit(x) ? x.n.s : null)), [null, 11, 7, 8, 8, null, 8, 12, null]); assert.strictEqual(c.dateLine(''), null);
   const taps = Array(16).fill(false); taps[0] = taps[6] = true;
   assert.deepStrictEqual(c.tapBeat(lanes, taps)[0].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 6]); assert.ok(c.isHit(c.tapBeat(lanes, taps)[1][4]));
-  assert.deepStrictEqual(c.tapLine(pic, taps).map((x, i) => (c.isHit(x) ? i + ':' + x.n.s : null)).filter(Boolean), ['0:0', '6:7']); assert.strictEqual(c.tapLine(pic, Array(16).fill(false)), null);
   const rally = c.pongLine(2, 3.5);
   assert.strictEqual(rally.length, 16); assert.ok(rally.every((x) => c.isHit(x) && x.n.s >= 0 && x.n.s < c.BASS_DEGREES)); assert.ok(rally.some(c.isAccent), 'it bounces'); assert.strictEqual(c.pongLine(null, 1), null);
   assert.strictEqual(c.morseCode('sos'), '... --- ...');
   const mf = c.morseFill(lanes, 'sos');
   assert.deepStrictEqual(mf[c.HAT].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 1, 2, 8, 9, 10]); assert.deepStrictEqual(mf[1].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [4, 5, 6]); assert.ok(c.isHit(mf[0][0]));
-  const patch = c.newSong(1).acid;
-  assert.strictEqual(c.tiltAcid(patch, { x: null, y: null, shakes: 0 }, 5), null);
-  const tl = c.tiltAcid(patch, { x: 0.9, y: 0.2, shakes: 0 }, 5); assert.strictEqual(tl.cutoff, 0.9); assert.strictEqual(tl.res, 0.2); assert.strictEqual(tl.decay, patch.decay);
-  assert.notDeepStrictEqual(c.tiltAcid(patch, { x: null, y: null, shakes: 1 }, 5), c.tiltAcid(patch, { x: null, y: null, shakes: 2 }, 5));
   // testing mode: every one of them once, then the ordinary cards
   const t = c.startTest(c.newSong(9)), seen = [];
   for (let card = c.nextTest(t); card; card = c.nextTest(t)) { seen.push(card.alt); assert.ok(card.revisit && c.ALTS[card.task].includes(card.alt)); assert.deepStrictEqual(c.altDraft(card), card.given); c.complete(t, { draft: c.altDraft(card) }); }

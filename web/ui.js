@@ -378,18 +378,7 @@
     paint(); root.appendChild(wrap);
     return { paint };
   }
-  TOOLS.line = TOOLS.line2 = TOOLS.line3 = { build: (card, root) => lineEditor(root, card.draft, { edit: true, rows: ['gate'] }) };
-  TOOLS.feel = { build: (card, root) => lineEditor(root, card.draft, { rows: ['accent', 'slide'] }) };
-  TOOLS.transpose = {
-    build(card, root) {
-      const base = song.lines[card.target.line];
-      let shown = shiftCells(base, card.draft);
-      const box = h('div', 'stack'); root.appendChild(box);
-      const draw = () => { box.innerHTML = ''; shown = shiftCells(base, card.draft); lineEditor(box, shown, { rows: [], cls: 'short' }); };
-      draw();
-      knob(root, { label: 'Steps', value: card.draft, min: -7, max: 7, step: 1, bipolar: true, fmt: (v) => (v > 0 ? '+' : '') + v, travel: 220, onInput: (v) => { card.draft = v; draw(); changed(false); }, onEnd: () => changed(true) }).style.setProperty('--kd', '84px');
-    },
-  };
+  TOOLS.line = TOOLS.line2 = TOOLS.line3 = { build: (card, root) => lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full' }) };
   /* after the cards: a bassline on one screen: its notes, accents and slides, and the bass's sound and effects */
   TOOLS.editLine = {
     build(card, root) {
@@ -403,32 +392,59 @@
     },
   };
 
-  /* ---------- odd ways to do a card: an arpeggiator, a picture, a number ---------- */
+  /* ---------- odd ways to do a card: a slosh of acid, a picture, a number ---------- */
   const ALT_TOOLS = {};
   const EDIT_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const altMade = (card) => { card.draft = altDraft(card); };
   const altEdit = (into, card) => cap(into, EDIT_ICON, () => { card.altOff = true; ensureDraft(card); save(); retitle(); refreshTool(); }, { label: 'Edit it by hand' });
-  const ARP_ICON = { up: 'M3 18l6-5 6-4 6-5', down: 'M3 5l6 4 6 5 6 4', updown: 'M3 18l9-13 9 13', skip: 'M3 17l5-7 4 4 5-9 4 5' };
-  ALT_TOOLS.arp = {
+  /* a slosh of acid: tap and it freezes, its surface settles into the tops of
+     the step sliders, and the rest of the bassline card comes up around them */
+  ALT_TOOLS.slosh = {
     build(card, root) {
-      const st = card.altState, box = h('div', 'stack'); root.appendChild(box);
-      const draw = () => { box.innerHTML = ''; lineEditor(box, card.draft, { rows: [], cls: 'short' }); };
-      const made = (commit) => { altMade(card); draw(); changed(commit); };
-      draw();
-      const k = h('div', 'keys'); k.style.marginTop = '12px';
-      for (const m of ARP_MODES) cap(k, `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="${ARP_ICON[m]}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`, () => { st.mode = m; altMade(card); changed(true); refreshTool(); }, { lit: st.mode === m, label: 'Arpeggio: ' + m });
-      root.appendChild(k);
-      const g = h('div', 'knobgrid'); g.style.setProperty('--cols', 3); g.style.maxWidth = '330px'; g.style.setProperty('--kd', '64px'); g.style.marginTop = '10px';
-      knob(g, { label: 'Notes', value: st.notes, min: 2, max: 6, step: 1, fmt: (v) => String(v), onInput: (v) => { st.notes = v; made(false); }, onEnd: () => changed(true) });
-      knob(g, { label: 'Hits', value: st.hits, min: 1, max: 16, step: 1, fmt: (v) => String(v), onInput: (v) => { st.hits = v; made(false); }, onEnd: () => changed(true) });
-      const e = h('div', 'keys'); altEdit(e, card); g.appendChild(e);
-      root.appendChild(g);
+      const st = card.altState, BS = barSteps(song), rev = toolRev;
+      lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full veiled' });
+      const sl = root.querySelector('.sliders'), cv = h('canvas', 'slosh'); sl.appendChild(cv);
+      const r = rngFrom(card.seed >>> 0), ph = [0, 1, 2, 3, 4].map(() => r() * 6.283), t00 = performance.now();
+      // the surface: the tank rocking, a few standing waves, a ripple running across
+      const surf = (x, t) => clamp(0.5 + 0.3 * Math.sin(t * 1.5 + ph[0]) * (x - 0.5) * 2 * Math.cos(t * 0.37 + ph[4]) + 0.15 * Math.cos(Math.PI * x) * Math.sin(t * 2.3 + ph[1]) + 0.11 * Math.cos(2 * Math.PI * x) * Math.sin(t * 3.4 + ph[2]) + 0.07 * Math.sin(5 * Math.PI * x - t * 4.6 + ph[3]) + 0.04 * Math.sin(9 * Math.PI * x + t * 6.1), 0.04, 0.97);
+      let frozen = null, at = 0;
+      const paint = () => {
+        if (!cv.isConnected || rev !== toolRev) return;
+        const b = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.round(b.width * dpr), H = Math.round(b.height * dpr);
+        if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, k = frozen ? clamp((now - at) / 650, 0, 1) : 0, e = k * k * (3 - 2 * k);
+        g.clearRect(0, 0, W, H);
+        const top = (px) => {
+          const x = px / W, y = surf(x, t);
+          if (!frozen) return y;
+          const i = Math.min(BS - 1, Math.floor(x * BS)), c = card.draft[i];
+          return y + ((isHit(c) ? (c.n.s + 0.5) / BASS_DEGREES : 0) - y) * e;
+        };
+        const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, '#C8FF3D'); fill.addColorStop(1, '#3FA80E');
+        g.fillStyle = fill; g.globalAlpha = 1 - 0.25 * e;
+        g.beginPath(); g.moveTo(0, H);
+        for (let px = 0; px <= W; px += 2) g.lineTo(px, H - top(Math.min(px, W - 1)) * H);
+        g.lineTo(W, H); g.closePath(); g.fill();
+        g.globalAlpha = 1; g.strokeStyle = '#EAFFB0'; g.lineWidth = 2.5 * dpr; g.lineJoin = 'round';
+        g.beginPath(); for (let px = 0; px <= W; px += 2) { const y = H - top(Math.min(px, W - 1)) * H; if (px) g.lineTo(px, y); else g.moveTo(px, y); } g.stroke();
+        if (frozen && k >= 1) { card.altOff = true; save(); retitle(); refreshTool(); const q = toolEl.querySelector('.seq'); if (q && !reduceMotion) q.classList.add('reveal'); return; }
+        requestAnimationFrame(paint);
+      };
+      const grab = (e) => {
+        if (frozen || rev !== toolRev) { root.removeEventListener('pointerdown', grab); return; }
+        e.preventDefault();
+        frozen = { t: performance.now() - t00 }; at = performance.now();
+        st.h = Array.from({ length: 16 }, (x, i) => Math.round(surf((i % BS + 0.5) / BS, frozen.t / 1000) * 1000) / 1000);
+        altMade(card); changed(true);
+      };
+      root.addEventListener('pointerdown', grab);
+      requestAnimationFrame(paint);
     },
   };
   ALT_TOOLS.draw = {
     build(card, root) {
       const st = card.altState, pad = h('div', 'picture'), els = []; pad.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-      for (let r = PIC_ROWS - 1; r >= 0; r--) for (let i = 0; i < barSteps(song); i++) { const c = h('i', (st.px[i].includes(r) ? 'on' : '') + (i >= barSteps(song) ? ' out' : '')); els[r * 16 + i] = c; pad.appendChild(c); }
+      for (let r = PIC_ROWS - 1; r >= 0; r--) for (let i = 0; i < barSteps(song); i++) { const c = h('i', st.px[i].includes(r) ? 'on' : ''); c.dataset.step = i; els[r * 16 + i] = c; pad.appendChild(c); }
       let id = null, ink = true;
       const at = (e, first) => {
         const b = pad.getBoundingClientRect(), i = clamp(Math.floor((e.clientX - b.left) / b.width * barSteps(song)), 0, barSteps(song) - 1), r = clamp(Math.floor((1 - (e.clientY - b.top) / b.height) * PIC_ROWS), 0, PIC_ROWS - 1), has = st.px[i].includes(r);
@@ -449,7 +465,7 @@
     build(card, root) {
       const st = card.altState, i = h('input', 'namefield mono'); i.type = 'text'; i.inputMode = 'numeric'; i.maxLength = 15; i.value = st.num; i.setAttribute('aria-label', 'A number');
       const row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-      for (let j = 0; j < barSteps(song); j++) { const c = h('i', (j % 4 ? '' : 'beat') + (j >= barSteps(song) ? ' out' : '')); row.appendChild(c); cells.push(c); }
+      for (let j = 0; j < barSteps(song); j++) { const c = h('i', j % 4 ? '' : 'beat'); c.dataset.step = j; row.appendChild(c); cells.push(c); }
       const paint = () => { const bits = binaryBits(st.num); cells.forEach((c, j) => { c.textContent = bits ? bits[j] : ''; c.classList.toggle('on', bits[j] === '1'); }); };
       i.addEventListener('input', () => { i.value = i.value.replace(/[^0-9]/g, ''); st.num = i.value; altMade(card); paint(); changed(false); });
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
@@ -466,7 +482,7 @@
     if (o.digits) i.inputMode = 'numeric'; if (o.hint) i.placeholder = o.hint;
     i.addEventListener('input', () => { if (o.digits) i.value = i.value.replace(/[^0-9]/g, ''); st[key] = i.value; altMade(card); o.show(); changed(false); });
     i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
-    i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300));
+    i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.tagName === 'INPUT')) typing(false); }, 300));
     return i;
   };
   const altFoot = (root, card, more) => { const k = h('div', 'keys'); k.style.marginTop = '12px'; if (more) more(k); altEdit(k, card); root.appendChild(k); return k; };
@@ -474,24 +490,27 @@
   ALT_TOOLS.spell = { build(card, root) { let draw = () => {}; root.appendChild(altField(card, 'word', { label: 'A word', show: () => draw() })); draw = linePeek(root, card); altFoot(root, card); } };
   ALT_TOOLS.date = {
     build(card, root) {
-      const now = new Date(), two = (n) => String(n).padStart(2, '0');
+      const now = new Date(), two = (n) => String(n).padStart(2, '0'), row = h('div', 'datefields'), f = [];
       let draw = () => {};
-      root.appendChild(altField(card, 'num', { label: "Today's date", digits: true, max: 8, hint: two(now.getDate()) + two(now.getMonth() + 1) + now.getFullYear(), show: () => draw() }));
-      draw = linePeek(root, card); altFoot(root, card);
+      for (const [key, label, max, hint] of [['d', 'Day', 2, two(now.getDate())], ['m', 'Month', 2, two(now.getMonth() + 1)], ['y', 'Year', 4, String(now.getFullYear())]]) {
+        const i = altField(card, key, { label, digits: true, max, hint, show: () => draw() }); f.push(i); row.appendChild(i);
+        i.addEventListener('input', () => { const k = f.indexOf(i); if (i.value.length >= max && k < 2) f[k + 1].focus(); });
+      }
+      root.appendChild(row); draw = linePeek(root, card); altFoot(root, card);
     },
   };
   /* Morse: the word's dots and dashes along the bar */
   ALT_TOOLS.morse = {
     build(card, root) {
       const row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-      for (let j = 0; j < barSteps(song); j++) { const c = h('i', j % 4 ? '' : 'beat'); row.appendChild(c); cells.push(c); }
+      for (let j = 0; j < barSteps(song); j++) { const c = h('i', j % 4 ? '' : 'beat'); c.dataset.step = j; row.appendChild(c); cells.push(c); }
       const paint = () => { const code = morseCode(card.altState.word); cells.forEach((c, j) => { const x = code[j] || ' '; c.textContent = x === '.' ? '·' : x === '-' ? '–' : ''; c.classList.toggle('on', x !== ' '); }); };
       root.appendChild(altField(card, 'word', { label: 'A word', show: paint })); root.appendChild(row); altFoot(root, card); paint();
     },
   };
   /* one big pad: each tap lands on the step that is playing */
   const CLEAR_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  ALT_TOOLS.tapLine = ALT_TOOLS.tapBeat = {
+  ALT_TOOLS.tapBeat = {
     build(card, root) {
       const st = card.altState, BS = barSteps(song), row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + BS + ', minmax(0, 1fr))';
       for (let j = 0; j < BS; j++) { const c = h('i', j % 4 ? '' : 'beat'); c.dataset.step = j; row.appendChild(c); cells.push(c); }
@@ -502,7 +521,7 @@
         if (!playing) start();
         const pos = actx && sched.plan ? Math.max(0, actx.currentTime - sched.t0) % sched.len : 0, step = Math.round(pos / sched.step) % BS;
         st.steps[step] = true; altMade(card); paint(); changed(true);
-        if (card.alt === 'tapBeat') auditionDrum(0, true); else auditionNote(degreeMidi(song.key, song.scale, (card.draft[step].n || { s: 7 }).s, BASS_BASE), PLAIN_V);
+        auditionDrum(0, true);
       });
       root.appendChild(pad); root.appendChild(row);
       altFoot(root, card, (k) => cap(k, CLEAR_ICON, () => { st.steps = Array(16).fill(false); altMade(card); paint(); changed(true); }, { label: 'Clear the taps' }));
@@ -513,7 +532,7 @@
   ALT_TOOLS.pong = {
     build(card, root) {
       const st = card.altState, BS = barSteps(song), TOP = BASS_DEGREES - 1, field = h('div', 'pong'), bat = h('b'), ball = h('i'), dots = [];
-      for (let j = 0; j < BS; j++) { const d = h('u'); field.appendChild(d); dots.push(d); }
+      for (let j = 0; j < BS; j++) { const lane = h('s'); lane.dataset.step = j; lane.style.left = (j / BS * 100) + '%'; lane.style.width = (100 / BS) + '%'; field.appendChild(lane); const d = h('u'); field.appendChild(d); dots.push(d); }
       field.appendChild(bat); field.appendChild(ball); root.appendChild(field); altFoot(root, card);
       let batY = st.y0 != null ? st.y0 : TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1;
       const place = (el, c, row) => { el.style.left = ((c + 0.5) / BS * 100) + '%'; el.style.bottom = (row / TOP * 100) + '%'; };
@@ -540,32 +559,6 @@
       trail(); draw();
     },
   };
-  /* the phone as the knobs: tilt for the cutoff and the resonance, shake for the rest. A finger on the pad does the same. */
-  const SHAKE_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M3.5 8v8M20.5 8v8"/></svg>';
-  ALT_TOOLS.tilt = {
-    build(card, root) {
-      const st = card.altState, pad = h('div', 'xy'), dot = h('i'); pad.appendChild(dot); root.appendChild(pad);
-      const draw = () => { const P = card.draft; dot.style.left = (P.cutoff * 100) + '%'; dot.style.bottom = (P.res * 100) + '%'; };
-      const set = (x, y) => { st.x = Math.round(clamp(x, 0, 1) * 100) / 100; st.y = Math.round(clamp(y, 0, 1) * 100) / 100; altMade(card); draw(); changed(false); autoAudition('bass'); };
-      const shake = () => { st.shakes++; altMade(card); draw(); changed(true); autoAudition('bass'); };
-      let id = null, asked = false, last = 0;
-      const onTilt = (e) => { if (!pad.isConnected) { window.removeEventListener('deviceorientation', onTilt); return; } if (e.gamma == null || id != null) return; set(0.5 + e.gamma / 70, 1 - clamp((e.beta - 10) / 60, 0, 1)); };
-      const onMove = (e) => { if (!pad.isConnected) { window.removeEventListener('devicemotion', onMove); return; } const a = e.acceleration; if (!a || a.x == null) return; if (Math.hypot(a.x, a.y, a.z) > 16 && Date.now() - last > 700) { last = Date.now(); shake(); } };
-      const listen = () => { window.addEventListener('deviceorientation', onTilt); window.addEventListener('devicemotion', onMove); };
-      const ask = () => { // a phone only hands over its sensors after a touch
-        if (asked) return; asked = true;
-        try { const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent; if (D && D.requestPermission) { D.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => {}); if (M && M.requestPermission) M.requestPermission().catch(() => {}); } else listen(); } catch (_) {}
-      };
-      const at = (e) => { const r = pad.getBoundingClientRect(); set((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height); };
-      pad.addEventListener('pointerdown', (e) => { e.preventDefault(); ask(); id = e.pointerId; try { pad.setPointerCapture(id); } catch (_) {} at(e); });
-      pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
-      const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
-      pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
-      altFoot(root, card, (k) => cap(k, SHAKE_ICON, () => { ask(); shake(); }, { label: 'Shake it' }));
-      draw();
-    },
-  };
-
   /* ---------- song ---------- */
   TOOLS.key = { build: pickTool((o) => `${NOTE_NAMES[o.key]}<small>${SCALE_NAMES[o.scale]}</small>`, (o) => auditionScale(o)) };
   /* tempo and swing: two boxes to drag. The header's readouts do the same at any time. */
@@ -600,21 +593,17 @@
     },
   };
   /* the voice: sixteen steps, each one that is on says the next syllable;
-     and what the mouth shapes, a plain voice or the 303 */
-  const VOICE_ICON = {
-    voice: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9c3-4 13-4 16 0-2 7-14 7-16 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 9h16" stroke="currentColor" stroke-width="2"/></svg>',
-    acid: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2 17L9 7v10l7-10v10l6-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
-  };
-  const VOICE_LABEL = { voice: 'A plain voice', acid: 'The 303 speaks' };
+     then its pitch, and how much it talks rather than drones */
   TOOLS.voice = {
     build(card, root) {
       const d = card.draft, wrap = h('div', 'seq'), row = h('div', 'gates say'), syls = voiceSyls(song.voice.text), keys = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
       const paint = () => { let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); b.firstChild.textContent = d.steps[i] && syls.length ? syls[q++ % syls.length].text : ''; }); };
       for (let i = 0; i < barSteps(song); i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1), disabled: i >= barSteps(song) }));
       wrap.appendChild(row); root.appendChild(wrap);
-      const k = h('div', 'keys'); k.style.marginTop = '18px';
-      for (const m of VOICE_MODES) cap(k, VOICE_ICON[m], () => { d.mode = m; changed(true); refreshTool(); }, { lit: d.mode === m, label: VOICE_LABEL[m] });
-      root.appendChild(k); paint();
+      const g = h('div', 'knobgrid'); g.style.setProperty('--cols', 2); g.style.maxWidth = '260px'; g.style.setProperty('--kd', '72px'); g.style.marginTop = '16px';
+      knob(g, { label: 'Pitch', value: d.pitch, min: 0, max: BASS_DEGREES - 1, step: 1, fmt: (v) => { const m = degreeMidi(song.key, song.scale, v, BASS_BASE); return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }, onInput: (v) => { d.pitch = v; changed(false); }, onEnd: () => changed(true) });
+      knob(g, { label: 'Talk', value: d.speak, onInput: (v) => { d.speak = v; changed(false); }, onEnd: () => changed(true) });
+      root.appendChild(g); paint();
     },
   };
   TOOLS.name = {
@@ -655,49 +644,45 @@
      the player makes loops, the app arranges them. */
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
-    tempo: () => ['How fast are we going? And how wonky?', 'Set the speed and the wobble'],
-    key: () => ['Pick a key. Make it a dark one', 'Choose your flavour of doom'],
-    name: () => ['Name this monster', 'What do we call this thing?'],
-    master: () => ['Glue the mix together and make it smile', 'Squash the mix and give it a grin'],
-    words: () => ['Give the robot something to say', 'Type some words for the machine to shout'],
-    voice: () => ['Tell the robot when to speak', 'Pick the steps the voice lands on'],
-    kit: () => ['Fatten up the drums, bro', 'Make these drums hit'],
-    kitAlt: () => ['Now a second drum kit. Go weirder', 'A second set of drum sounds, nastier'],
-    bass: () => ['Squelch time', 'Make this bass screeeeam!', 'Squelch it up'],
-    bassAlt: () => ['A second bass sound. Even squelchier', 'Same bass, evil twin. Dial it in'],
-    drive: () => ['How filthy can the bass get?', 'Set the dirt on the bass at its dirtiest'],
-    delay: () => ['Echo... echo... echo... how much, at most?', 'Set the bass echo at its most'],
-    beat: () => ['Program the best beat of your life', "Let's do some acid. Start with a beat"],
-    beat2: () => ['Bar two: same beat, new trick', 'Mess with the beat for its second bar'],
-    beatB: () => ['Now a second beat, nothing like the first', 'Program another beat. A different animal'],
-    beatB2: () => ['Second beat, bar two: twist it', 'Mess with the second beat for its second bar'],
-    fill: (c) => [`Smash out a fill to end ${beatOf(c)}`, `Give ${beatOf(c)} a fill to trip over`],
-    hats: () => ['Draw the hats: how loud, how long', 'Make the hats breathe. Draw it'],
-    line: () => ["Let's do some acid. Write a bassline", 'Write a bassline that misbehaves'],
-    line2: () => ['Bend the bassline into a second one', 'Same bassline, different mood. Change it'],
-    line3: () => ['One more: twist the bassline into a third', 'A third bassline. Get strange'],
-    feel: (c) => [`Make ${lineOf(c)} slither: accents and slides`, `Accents and slides on ${lineOf(c)}. Go`],
-    transpose: (c) => [`Shove ${lineOf(c)} up or down`, `Move ${lineOf(c)} somewhere new`],
+    tempo: () => ['How fast are we going?', 'Crunch the numbers.', 'Giddyup!', 'Before we do acid we need to do speed.', 'Not quite my tempo.', 'We respect that these are very personal choices but we are going to watch you the whole time.', 'Warning: One number will cause your device to self-destruct. The rest should be fine though.'],
+    key: () => ["Today's flavors:", 'We have notes:', 'Pick one of these things:'],
+    kit: () => ['Fatten up the drums, bro.', 'Make it slap.', 'Tweak the things.', 'Go hameters on the parameters.', "Surgeon General's Warning: Weak drums are a leading cause of brain damage."],
+    kitAlt: () => ['Another one.', 'I want some more, please.', 'Again!'],
+    bass: () => ['Squelch time.', 'Make this bass screeeeam!', 'Squelch it up.', 'Dial it in.', "We're looking for a 6% improvement in bass tone by Q4.", 'No pressure, but you have to choose really good settings for these knobs.'],
+    bassAlt: () => ['Do you have what it takes to create a second bass part?', 'One more time!', 'Same but different.'],
+    drive: () => ['Talk dirty to me.', 'Turn it up.', 'Wow, look at these things. You can move them with your finger.'],
+    delay: () => ['Try some echo, echo, echo, echo, echo!', 'We apologize for the delay.', 'This is not strictly necessary but we encourage it for international diplomacy purposes.'],
+    beat: () => ['Program the best beat of your life.', 'Beat it. Just beat it.'],
+    beat2: () => ['Bar two:', 'Time to make a variation.', 'Make it a teeny tiny bit different.'],
+    beatB: () => ["Let's go again.", 'One more for good measure.'],
+    beatB2: () => ['Another one.', 'Switch it up.'],
+    fill: () => ['Program a fill.', "It's time for another episode of Dr. Fill."],
+    hats: () => ['Hat automation:', 'Hat tricks:', 'The hats need some love.'],
+    line: () => ["Let's do some acid.", 'Do bass to it.', 'And now this.', 'Drop some acid.', 'Program your bass.', 'Give me a proper filthy synth line.'],
+    line2: () => ['Another one.', 'Make a variation.', 'Another bass part.'],
+    line3: () => ['One more!', 'One more time.', "Program another. It's really not hard."],
+    words: () => ['Enter some deeply profound lyrics.', "What's the robot going to say?", "What's your catch phrase?", 'A word, please:', 'Write something.'],
+    voice: () => ['Robot language.', 'Robot rhythm.', 'Where do they go?', 'How should they go?'],
+    master: () => ['Master effects:', 'Apply master effects.', 'Idk why everyone says mixing is so hard.', 'Last looks.', 'Finishing touches.', "You're almost there.", "Don't overdo it."],
+    name: () => ['Name this monster.', 'What do we call this thing?', 'What are we naming this?', 'What do we call this?', 'Want to name it?'],
     sweep: (c) => [(c.draft || c.given).at ? 'Filter wide open: where does the sweep end?' : 'Filter shut: where does the sweep start?'],
     editBeat: (c) => [c.target.fill != null ? `Edit fill ${c.target.fill + 1}` : `Edit ${beatOf(c)}` + (song.beats[c.target.beat][0].length > 16 ? `, bar ${(c.target.bar || 0) + 1}` : '')],
     editLine: (c) => [`Edit ${lineOf(c)}`],
   };
   const ALT_TITLE = {
-    arp: () => 'Too lazy to write a bassline? Arpeggiate one',
-    draw: () => 'Draw a picture. It becomes your bassline',
-    binary: (c) => `Type any number. In binary, it's a fill for ${beatOf(c)}`,
-    spell: () => 'Type a word. The bassline spells it',
-    date: () => "Type today's date. Congrats, it's a bassline",
-    morse: (c) => `Type a word. Its Morse code is a fill for ${beatOf(c)}`,
-    tapLine: () => "Tap the pad in time. That's your bassline",
-    tapBeat: () => "Tap the pad in time. That's your kick",
-    pong: () => 'Play Pong. The ball writes the bassline',
-    tilt: () => 'Tilt the phone to set the bass. Shake it too',
+    slosh: () => 'Grab some acid.',
+    draw: () => 'This comes directly from upper management: We need you to draw a wiggly worm.',
+    binary: () => 'Enter a number. We will convert it to binary and then to rhythm.',
+    spell: () => 'Type a word. We have a fancy system for translating it into a bassline.',
+    date: () => "Type today's date. Congrats, it's a bassline.",
+    morse: () => 'Type a word. We will convert it to Morse code and then to rhythm.',
+    tapBeat: () => 'Tap a rhythm on the pad.',
+    pong: () => 'Play Pong.',
   };
   const titleOf = (card) => { if (card.alt && !card.altOff) return ALT_TITLE[card.alt](card); const all = TITLE[card.task](card); return all[(card.seed >>> 0) % all.length]; };
   const ensureDraft = (card) => { if (card.draft === undefined && card.given !== undefined) card.draft = clone(card.given); };
   let cardEl = null, toolEl = null, toolRev = 0;
-  const retitle = () => { if (cardEl && song.current) cardEl.querySelector('h2').textContent = titleOf(song.current); };
+  const retitle = () => { if (!cardEl || !song.current) return; const el = cardEl.querySelector('h2'), t = titleOf(song.current); el.textContent = t; el.classList.toggle('long', t.length > 44 && t.length <= 68); el.classList.toggle('xlong', t.length > 68); };
   function showCard(anim) {
     const card = song.current, table = $('#table');
     listen = null; typing(false);

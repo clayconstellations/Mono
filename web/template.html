@@ -218,7 +218,9 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .cap.tappad { width: 100%; max-width: 360px; height: min(190px, 26vh); border-radius: 18px; color: var(--muted); touch-action: none; }
 /* Pong: a bat on the left, the ball, and where the last rally went */
 .pong { position: relative; width: 100%; height: min(300px, 38vh); border-radius: 10px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; cursor: ns-resize; }
-.pong b { position: absolute; left: 3px; width: 6px; height: 34%; margin-bottom: -17%; border-radius: 3px; background: var(--ink); transform: translateY(0); }
+.pong b { position: absolute; left: 4px; width: 9px; height: 34%; margin-bottom: -17%; border-radius: 0; background: var(--hold); transform: translateY(0); }
+.pong s { position: absolute; top: 0; bottom: 0; }
+.pong s.now { background: color-mix(in srgb, var(--now) 22%, transparent); }
 .pong i { position: absolute; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--hold); box-shadow: 0 0 0 2px var(--well); }
 .pong u { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 2px; background: var(--cc); opacity: .7; }
 /* the phone as two knobs: across is the cutoff, up is the resonance */
@@ -226,6 +228,8 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 2px 3px 0 var(--shadow); }
 /* the last card: play */
 .card.finale .tool { display: grid; align-content: center; justify-items: center; gap: 22px; }
+.card h2.long { font-size: clamp(15px, 4.1vw, 17px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
+.card h2.xlong { font-size: clamp(12.5px, 3.3vw, 14px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
 .card.finale h2 { justify-content: center; text-align: center; margin-left: 4px; }
 .cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 5px 7px 0 var(--shadow); }
 .cap.bigplay:active { box-shadow: 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
@@ -234,6 +238,18 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .picture { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; width: 100%; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
 .picture i { border-radius: 3px; background: var(--well); border: 1px solid var(--edge); }
 .picture i.on { background: var(--hold); border-color: transparent; }
+.picture i.now { border-color: var(--now); }
+.picture i.on.now { box-shadow: 0 0 0 2px var(--now); }
+.gates.bits i.now { box-shadow: 0 0 0 2px var(--now); }
+.datefields { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 8px; width: 100%; max-width: 360px; }
+.sliders canvas.slosh { position: absolute; inset: 0; width: 100%; height: 100%; visibility: visible; border-radius: 6px; cursor: pointer; }
+.seq.veiled > *, .seq.veiled .sliders > * { visibility: hidden; }
+.seq.veiled .sliders { visibility: visible; cursor: pointer; background: var(--well); border-radius: 8px; overflow: hidden; }
+.seq.veiled .sliders canvas.slosh { visibility: visible; }
+@keyframes comeup { from { opacity: 0; transform: translateY(10px); } }
+.seq.reveal .gates { animation: comeup .45s ease-out both; }
+.seq.reveal .gates + .gates { animation-delay: .08s; }
+.seq.reveal .gates + .gates + .gates { animation-delay: .16s; }
 .gates.bits { width: 100%; max-width: 360px; margin-top: 14px; }
 .gates.bits i { height: 30px; border-radius: 5px; background: var(--well); border: 1px solid var(--edge); display: grid; place-items: center; font: 700 12px/1 var(--font-mono); font-style: normal; color: var(--muted); }
 .gates.bits i.beat { border-color: var(--muted); }
@@ -264,6 +280,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .cap.gate:disabled { opacity: .22; }
 .seq .gates + .gates { margin-top: -2px; }
 .scol.tied::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--hold); }
+.seq.full .sliders { height: clamp(110px, 40vh - 118px, 300px); }
 .seq.tight { gap: 4px; }
 .seq.tight .sliders { height: clamp(84px, 30vh - 110px, 190px); }
 .seq.tight .cap.gate { height: clamp(21px, 3.3vh, 30px); }
