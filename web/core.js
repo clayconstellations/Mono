@@ -12,7 +12,7 @@
      song.voice   {text, steps, mode}: typed words, spoken by a formant
                   synth, a syllable on each chosen step
      song.kit / kitAlt, song.acid / acidAlt: two sets of drum sounds, two
-                  bass sounds; song.fx, song.sweep, song.hats, song.levels, song.glue
+                  bass sounds; song.fx, song.hats, song.levels, song.glue
      song.arr     the arrangement, written by arrange(): sections that pair
                   a beat with a line and say where fills and drop-outs go,
                   how the filter, the sounds and the echo move
@@ -86,7 +86,6 @@ const METERS = [10, 11, 12, 13, 14, 16];
 const METER_NAMES = { 10: '5/8', 11: '11/16', 12: '3/4', 13: '13/16', 14: '7/8', 16: '4/4' };
 const barSteps = (song) => (METERS.includes(song.meter) ? song.meter : 16);
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-const HELPER_EVERY = 4, HELPER_START = 2;
 const DELAY_STEPS = [2, 3, 4, 6, 8]; // the echo's time in sixteenths
 
 /* a drum step is {v} or null. A bass cell is a note {v, n: {s}, tie?} or
@@ -147,7 +146,33 @@ const HAT_PATS = [
   [1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1, 0.2, 0.2, 1],      // in threes
   [0.2, 0.5, 1, 0, 0.2, 0.5, 1, 0.6, 0.2, 0.5, 1, 0, 0.2, 0.5, 1, 0.8],      // pushing
   [1, 0.1, 0.7, 0.4, 0.2, 0.9, 0, 0.6, 1, 0.3, 0.5, 0.1, 0.8, 0, 0.6, 0.35], // scattered
+  [1, 0.5, 0.75, 0.5, 1, 0.5, 0.75, 0.5, 1, 0.5, 0.75, 0.5, 1, 0.5, 0.75, 0.5], // a gentle beat
+  [0.3, 1, 0.3, 1, 0.3, 1, 0.3, 1, 0.3, 1, 0.3, 1, 0.3, 1, 0.3, 1],          // the sixteenths between
+  Array.from({ length: 16 }, (x, i) => Math.round((1 - i / 15) * 100) / 100), // down through the bar
+  Array.from({ length: 16 }, (x, i) => Math.round((0.5 + 0.5 * Math.cos(i / 8 * Math.PI)) * 100) / 100), // a wave over the bar
+  [1, 0.3, 0.3, 0.6, 0.3, 0.3, 1, 0.3, 0.3, 0.6, 0.3, 0.3, 1, 0.3, 0.6, 0.3],  // a three against the four
+  [0.2, 0.2, 1, 0.2, 0.2, 0.2, 1, 0.5, 0.2, 0.2, 1, 0.2, 0.2, 0.2, 1, 0.7],    // off-beats and a push
+  [1, 0, 0, 0.5, 1, 0, 0, 0.5, 1, 0, 0, 0.5, 1, 0, 0.5, 0.25],                 // gallop
 ];
+/* the presets the drum sounds card's Pattern knob turns through: 0 is flat,
+   then every shape on the level, on the length, on both, and on the level
+   with another shape on the length, each at two depths */
+const HAT_SETS = (() => {
+  const out = [[null, null, 0]], n = HAT_PATS.length;
+  for (const depth of [0.5, 0.85]) {
+    for (let i = 0; i < n; i++) out.push([i, null, depth]);
+    for (let i = 0; i < n; i++) out.push([null, i, depth]);
+    for (let i = 0; i < n; i++) out.push([i, i, depth]);
+    for (let i = 0; i < n; i++) out.push([i, (i + 5) % n, depth]);
+  }
+  return out;
+})();
+const HAT_PRESETS = HAT_SETS.length;
+function hatPreset(k) {
+  const [v, l, depth] = HAT_SETS[clamp(Math.round(k) || 0, 0, HAT_PRESETS - 1)];
+  const row = (i) => (i == null ? Array(16).fill(1) : hatRow(HAT_PATS[i].map((x) => 1 - depth * (1 - x))));
+  return { vel: row(v), len: row(l) };
+}
 const HAT_MIN = 0.1;
 const defaultHats = () => ({ vel: Array(16).fill(1), len: Array(16).fill(1) });
 const hatRow = (row) => Array.from({ length: 16 }, (x, j) => Math.round(clamp(row && row[j] != null ? row[j] : 1, HAT_MIN, 1) * 100) / 100);
@@ -162,7 +187,7 @@ function hatFeel(hats, j, use) {
 function newSong(seed) {
   seed = (seed >>> 0) || 1;
   return {
-    v: 12, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
+    v: 13, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
     acid: defaultAcid(), acidAlt: null,
@@ -170,28 +195,35 @@ function newSong(seed) {
     levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 }, voice: { level: 0.7, pan: 0 } },
     voice: defaultWords(), glue: 0.25, smile: 0,
     beats: { a: null, b: null }, fills: [], hats: defaultHats(),
-    lines: { main: null, b: null, c: null }, sweep: null, arr: null,
+    lines: { main: null, b: null, c: null }, arr: null,
     last: { beat: 'a', line: 'main' }, seqAt: null,
     history: [], current: null, lastTask: null,
-    cardsDone: 0, helpers: HELPER_START,
+    cardsDone: 0,
     done: false, ended: false, created: 0,
   };
 }
 const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasBeat(song, b)) : track === 'voice' ? hasVoice(song) : LINES.some((l) => hasLine(song, l)));
 
 /* ---------- the voice: typed words, a syllable on each chosen step ---------- */
-/* song.voice {text, steps, pitch, speak}. `steps` are sixteen on/off steps:
-   each one that is on starts the next syllable of the text, and the text
-   comes round again when it runs out. `pitch` is the scale step the voice
-   sits on, and `speak` how far it moves from there the way talk does: 0 a
-   monotone robot, 1 a voice that starts each word high, falls through every
-   syllable and sinks to the end of the phrase. With no step chosen yet the
-   syllables fall on the beats. */
-const defaultWords = () => ({ text: '', steps: Array(16).fill(false), pitch: 14, speak: 0.6 });
-const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+/* song.voice {text, steps, free, pitch, speak, decay, size, breath, crush, ring}.
+   `steps` are sixteen on/off steps: each one that is on starts the next
+   syllable of the text, and the text comes round again when it runs out. With
+   `free` on, a step starts the whole phrase instead, and its syllables run at
+   the speed of speech, off the grid. `pitch` is the scale step the voice sits
+   on, and `speak` (Talk) how far it moves from there the way talk does: 0 a
+   monotone robot, 1 a voice that leans on stressed syllables, falls through
+   every syllable and sinks to the end of the phrase (or rises, if the words
+   end in a question mark). `decay` shortens every syllable; `size` is the
+   size of the mouth (0.5 as it is: lower is a bigger, deeper one); `breath`
+   turns the buzz into a whisper; `crush` cuts the bits; `ring` is a ring
+   modulator. With no step chosen the syllables fall on the beats. */
+const VOICE_KNOBS = ['pitch', 'speak', 'decay', 'size', 'breath', 'crush', 'ring'];
+const defaultWords = () => ({ text: '', steps: Array(16).fill(false), free: false, pitch: 14, speak: 0.6, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
+const VOX_WEAK = ['a', 'an', 'the', 'of', 'to', 'in', 'is', 'it', 'and', 'or', 'on', 'at', 'for', 'as', 'be', 'by'];
+const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9'? ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const SYL_CACHE = new Map();
 function voiceSyls(text) {
-  text = cleanWords(text);
+  text = cleanWords(text).replace(/\?/g, ' ').trim();
   if (!SYL_CACHE.has(text)) {
     if (SYL_CACHE.size > 300) SYL_CACHE.clear();
     let syl = [];
@@ -200,7 +232,8 @@ function voiceSyls(text) {
   }
   return SYL_CACHE.get(text);
 }
-const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => i % 4 === 0));
+const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => (voice && voice.free ? i === 0 : i % 4 === 0)));
+const voiceAsks = (voice) => /\?\s*$/.test(cleanWords(voice && voice.text));
 const hasVoice = (song) => !!song.voice && voiceSyls(song.voice.text).length > 0;
 
 /* ==========================================================================
@@ -247,11 +280,6 @@ function genFill(rng, bar) {
   l[OPEN][15] = chance(rng, 0.4) ? { v: 0.9 } : null;
   if (l[OPEN][15]) l[roll][15] = l[roll][15] || { v: 0.95 };
   return l;
-}
-/* movement for the hats: a shape at some depth for their level, and mostly another for their length */
-function genHats(rng) {
-  const row = (depth) => { const pat = pick(rng, HAT_PATS); return hatRow(pat.map((v) => 1 - depth * (1 - v))); };
-  return { vel: row(0.4 + rng() * 0.5), len: chance(rng, 0.25) ? Array(16).fill(1) : row(0.3 + rng() * 0.6) };
 }
 /* sixteen cells around the root with octave jumps */
 function genAcidLine(rng, dens = rng()) {
@@ -312,9 +340,8 @@ function buildPlan() {
   add('tempo'); add('key');
   add('kit'); add('kitAlt'); add('bass'); add('bassAlt'); add('drive'); add('delay');
   add('beat', { beat: 'a' }); add('beat2', { beat: 'a' }); add('beatB', { beat: 'b' }); add('beatB2', { beat: 'b' });
-  add('fill'); add('fill'); add('hats');
+  add('fill'); add('fill');
   add('line', { line: 'main' }); add('line2', { line: 'b' }); add('line3', { line: 'c' });
-  add('sweep');
   add('words'); add('voice');
   add('master'); add('name');
   return pts;
@@ -362,8 +389,8 @@ task({
 const sharedHats = (voices) => { const v = clone(voices); v[OPEN] = clone(v[HAT]); return v; };
 task({
   id: 'kit', name: 'Drum sounds', cat: 'sound', track: 'drums', ready: () => true,
-  gen(song, card, rng) { card.given = clone(song.kit.voices); card.idea = sharedHats(DRUM_LANES.map(() => genVoice(rng))); },
-  commit(song, card, res) { song.kit.voices = sharedHats(res.draft || card.given); },
+  gen(song, card, rng) { card.given = clone(song.kit.voices); card.idea = DRUM_LANES.map(() => genVoice(rng)); card.idea[HAT].move = rint(rng, 0, HAT_PRESETS - 1); card.idea = sharedHats(card.idea); },
+  commit(song, card, res) { song.kit.voices = sharedHats(res.draft || card.given); song.hats = hatPreset(song.kit.voices[HAT].move); },
 });
 task({
   id: 'kitAlt', name: 'Second drum sounds', cat: 'sound', track: 'drums', ready: (song) => hasMaterial(song, 'drums') && taskSettled(song, 'kit'),
@@ -419,19 +446,6 @@ task({
   gen(song, card, rng) { const f = song.fills[card.target.index], src = f ? f.lanes : lastBar(song.beats[card.target.beat]); card.given = clone(src); card.idea = genFill(rng, src); },
   commit(song, card, res) { const i = Math.min(card.target.index, song.fills.length); song.fills[i] = { of: card.target.beat, lanes: exclusiveHats(clone(res.draft || card.given)) }; },
 });
-/* the hats' movement, once there are hats: drawn step by step, one drawing
-   for every beat, shown on the hats of one of them. Which sections use the
-   levels, the lengths, both or neither is the arranger's. */
-task({
-  id: 'hats', name: 'Hats', cat: 'movement', track: 'drums', ready: (song) => BEATS.some((b) => hatHits(song.beats[b]) >= 2),
-  resolve(song, target, rng) {
-    const ok = BEATS.filter((b) => hatHits(song.beats[b]) >= 2);
-    if (!ok.includes(target.beat)) target.beat = ok.includes(song.last.beat) ? song.last.beat : pick(rng, ok);
-    return target;
-  },
-  gen(song, card, rng) { card.given = { vel: hatRow(song.hats.vel), len: hatRow(song.hats.len) }; card.idea = genHats(rng); },
-  commit(song, card, res) { const d = res.draft || card.given; song.hats = { vel: hatRow(d.vel), len: hatRow(d.len) }; },
-});
 
 /* ---------- basslines ---------- */
 task({
@@ -445,17 +459,6 @@ for (const [id, line, after] of [['line2', 'b', 'line'], ['line3', 'c', 'line2']
   ready: (song) => hasLine(song, 'main') && taskSettled(song, after),
   gen(song, card, rng) { card.given = clone(song.lines[line] || song.lines.main); card.idea = mutateLine(rng, song.lines.main); },
   commit(song, card, res) { song.lines[line] = cleanCells(res.draft || card.given); },
-});
-/* the filter sweep: where the cutoff starts and where it ends. `at` is the
-   end being set (0 start, 1 end), which is also the one the loop plays. */
-task({
-  id: 'sweep', name: 'Filter sweep', cat: 'movement', track: 'bass', ready: (song) => hasLine(song, 'main'),
-  gen(song, card, rng) {
-    const s = song.sweep || { from: song.acid.cutoff, to: song.acid.cutoff };
-    card.given = { from: s.from, to: s.to, at: 0 };
-    card.idea = { from: 0.06 + rng() * 0.2, to: 0.6 + rng() * 0.35, at: 0 };
-  },
-  commit(song, card, res) { const d = res.draft || card.given; song.sweep = { from: clamp(d.from, 0, 1), to: clamp(d.to, 0, 1) }; },
 });
 
 /* ---------- odd ways to do a card ---------- */
@@ -571,8 +574,17 @@ task({
 });
 task({
   id: 'voice', name: 'Voice', cat: 'rhythm', track: 'voice', ready: (song) => hasVoice(song),
-  gen(song, card, rng) { card.given = { steps: voiceSteps(song.voice).slice(), pitch: song.voice.pitch, speak: song.voice.speak }; card.idea = { steps: genVoiceSteps(rng), pitch: rint(rng, 7, BASS_DEGREES - 1), speak: Math.round(rng() * 100) / 100 }; },
-  commit(song, card, res) { const d = res.draft || card.given; song.voice.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); song.voice.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1); song.voice.speak = clamp(+d.speak || 0, 0, 1); },
+  gen(song, card, rng) {
+    const vo = Object.assign(defaultWords(), song.voice), r = (a, b) => Math.round((a + rng() * (b - a)) * 100) / 100;
+    card.given = { steps: voiceSteps(vo).slice(), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
+    card.idea = { steps: genVoiceSteps(rng), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
+    if (card.idea.free) card.idea.steps = card.idea.steps.map((x, i) => i === 0 || (i === 8 && chance(rng, 0.5)));
+  },
+  commit(song, card, res) {
+    const d = res.draft || card.given, vo = song.voice;
+    vo.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); vo.free = !!d.free; vo.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1);
+    for (const k of VOICE_KNOBS) if (k !== 'pitch') vo[k] = clamp(d[k] == null ? defaultWords()[k] : +d[k] || 0, 0, 1);
+  },
 });
 
 /* ---------- after the cards: one screen per loop ---------- */
@@ -612,7 +624,7 @@ const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p })
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
-const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, feel: 2.5, kit: 2, bass: 2, fill: 1.5, hats: 1.5, transpose: 1.5, voice: 2.5 };
+const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, kit: 2, bass: 2, fill: 1.5, voice: 2.5 };
 const LATE = { master: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
@@ -674,14 +686,14 @@ function settle(song, state, entry) {
   if (!readyPoints(song).length) finishCards(song);
   return card;
 }
-/* finish the current card: write its one part of the song, earn helpers */
+/* finish the current card: write its one part of the song */
 function complete(song, res) {
   const card = song.current;
   if (!card) return null;
   res = res || card.result || {};
   if (!touched(card, res)) return skip(song); // nothing changed: the player is happy with it as it is
   TASKS[card.task].commit(song, card, res);
-  if (!card.revisit) { song.cardsDone++; if (song.cardsDone % HELPER_EVERY === 0) song.helpers++; }
+  if (!card.revisit) song.cardsDone++;
   return settle(song, 'done');
 }
 const skip = (song) => (song.current ? settle(song, 'skipped', { skipped: true }) : null);
@@ -689,8 +701,8 @@ const skip = (song) => (song.current ? settle(song, 'skipped', { skipped: true }
    something (new options to choose from, or new material in the draft) */
 function reroll(song) {
   const card = song.current;
-  if (!card || song.helpers < 1) return null;
-  song.helpers--;
+  if (!card) return null;
+  if (card.say == null) card.say = card.seed; // the card's line stays the one it was dealt with
   card.seed = nextSeed(song);
   delete card.result; delete card.draft;
   generate(song, card);
@@ -713,7 +725,7 @@ function openTask(song, id, target = {}) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 12) throw new Error('not a Mono song');
+  if (!s || s.v !== 13) throw new Error('not a Mono song');
   return s;
 }
 
@@ -794,8 +806,6 @@ function arrange(song, seed) {
     { role: 'groove', bars: 8, beat: beat('a'), line: line('main') },
     { role: 'outro', bars: pick(rng, [4, 8]), beat: beat('a'), line: line('main'), quiet: true },
   ];
-  const sw = song.sweep && Math.abs(song.sweep.from - song.sweep.to) > 0.02 ? song.sweep : null;
-  const lo = sw ? Math.min(sw.from, sw.to) : 0, hi = sw ? Math.max(sw.from, sw.to) : 0;
   // drum voices that sit a whole section out. The intro keeps at least half of them.
   S.forEach((sc) => {
     const on = onOf(sc), intro = sc.role === 'intro';
@@ -805,13 +815,44 @@ function arrange(song, seed) {
     const n = sc.role === 'break' && chance(rng, 0.25) ? pool.length : rint(rng, 1, Math.max(1, most));
     if (pool.length) sc.mute = { lanes: some(pool, n), back: chance(rng, 0.5) };
   });
-  // the filter: a low one most often goes with dropped drums
+  // how much drumming a section has: the hits of its beat that are not sitting out
+  const hitsOf = (b, out) => { const lanes = song.beats[b]; let n = 0; if (lanes) lanes.forEach((l, li) => { if (!(out || []).includes(li)) n += l.filter(isHit).length / (l.length / 16); }); return n; };
+  const most = Math.max(1, ...S.map((sc) => hitsOf(sc.beat)));
+  const sparse = (sc) => hitsOf(sc.beat, sc.mute && sc.mute.lanes) <= most * 0.72;
+  // which of the two sounds: held for a section, or morphing into it from the one before.
+  // Where the two bass sounds' filters differ, sparse drums mostly get the darker one.
+  const dark = song.acidAlt && Math.abs(song.acidAlt.cutoff - song.acid.cutoff) > 0.05 ? (song.acidAlt.cutoff < song.acid.cutoff ? 1 : 0) : null;
+  const sounds = (key, have) => {
+    if (!have) return;
+    let cur = 0, used = false;
+    S.forEach((sc) => {
+      let to = sc.role === 'groove' ? (chance(rng, 0.8) ? 0 : 1) : sc.role === 'intro' || sc.role === 'outro' ? (chance(rng, 0.3) ? 1 : 0) : chance(rng, 0.65) ? 1 : 0;
+      if (key === 'bass' && dark != null && chance(rng, 0.7)) to = sparse(sc) ? dark : 1 - dark;
+      if (to !== cur && chance(rng, 0.5)) sc[key] = ramp(sc.bars, cur, to); else if (to) sc[key] = 1;
+      cur = to; used = used || (!!to && (key !== 'bass' || !!sc.line));
+    });
+    if (!used) S[4][key] = chance(rng, 0.5) ? ramp(S[4].bars, 0, 1) : 1;
+  };
+  sounds('bass', !!song.acidAlt); sounds('kit', !!song.kitAlt);
+  /* the filter. Its basis is the cutoff the player set on the section's bass
+     sound, and mostly that is simply held. Sparse drums usually get a lower
+     one, held low or opening from low over the section; a full section now
+     and then holds it above. How far it moves is chosen for each section. */
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const baseOf = (sc) => r2(lerp(song.acid.cutoff, (song.acidAlt || song.acid).cutoff, sc.bass == null ? 0 : isRamp(sc.bass) ? sc.bass.to : sc.bass));
   S.forEach((sc, k) => {
-    if (sw && sc.line && chance(rng, sc.mute ? 0.85 : 0.1)) sc.sweep = k === S.length - 1 ? { from: hi, to: lo, start: 0, shape: 'lin' } : chance(rng, 0.35) ? lo : ramp(sc.bars, lo, hi);
+    if (!sc.line || !chance(rng, sparse(sc) ? 0.8 : 0.08)) return;
+    const base = baseOf(sc), lo = r2(clamp(base - (0.12 + rng() * 0.3), 0.03, 1));
+    if (base - lo < 0.04) return; // the player's own setting is already as low as it goes: it is held
+    const top = chance(rng, 0.3) ? r2(clamp(base + rng() * 0.2, 0, 1)) : base;
+    sc.sweep = k === S.length - 1 ? { from: base, to: lo, start: 0, shape: 'lin' } : chance(rng, 0.35) ? lo : ramp(sc.bars, lo, top);
   });
-  // and now and then a section holds the filter open at its high end
-  if (sw) for (const sc of S) if (sc.sweep == null && sc.line && !sc.quiet && !sc.mute && chance(rng, sc.role === 'peak' ? 0.4 : 0.18)) sc.sweep = hi;
-  if (sw && !S.some((sc) => sc.sweep != null && sc.sweep !== hi)) { const sc = S.find((x) => x.role === 'break' && x.line) || S.find((x) => x.line); if (sc) sc.sweep = ramp(sc.bars, lo, hi); }
+  // and now and then a full section holds the filter open above the player's setting
+  for (const sc of S) if (sc.sweep == null && sc.line && !sc.quiet && !sparse(sc) && chance(rng, sc.role === 'peak' ? 0.4 : 0.18)) { const base = baseOf(sc), hi = r2(clamp(base + 0.1 + rng() * 0.25, 0, 1)); if (hi - base > 0.04) sc.sweep = hi; }
+  if (!S.some((sc) => isRamp(sc.sweep))) {
+    const sc = S.find((x) => x.role === 'break' && x.line) || S.find((x) => x.line);
+    if (sc) { const base = baseOf(sc), lo = r2(clamp(base - 0.3, 0.03, 1)); sc.sweep = base - lo > 0.04 ? ramp(sc.bars, lo, base) : ramp(sc.bars, base, r2(clamp(base + 0.3, 0, 1))); }
+  }
   // the resonance can rise alongside a moving cutoff
   for (const sc of S) if (isRamp(sc.sweep) && chance(rng, 0.45)) sc.res = { from: 0, to: 0.15 + Math.round(rng() * 15) / 100, start: sc.sweep.start, shape: sc.sweep.shape };
   // the drive: all of it at the peak, less elsewhere, held or moving there
@@ -825,7 +866,7 @@ function arrange(song, seed) {
     });
   }
   // a full section: the peak, or the filter or the drive holding high. A build-up: something rising.
-  const full = (sc) => sc.role === 'peak' || (typeof sc.drive === 'number' && sc.drive >= 0.85) || (!!sw && typeof sc.sweep === 'number' && sc.sweep >= hi - 0.05);
+  const full = (sc) => sc.role === 'peak' || (typeof sc.drive === 'number' && sc.drive >= 0.85) || (typeof sc.sweep === 'number' && sc.sweep > baseOf(sc) + 0.04);
   const buildup = (sc) => sc.role === 'lift' || (isRamp(sc.sweep) && sc.sweep.to > sc.sweep.from) || (isRamp(sc.drive) && sc.drive.to > sc.drive.from);
   // keeping a section interesting: some drums wait out its first half (never in a full section)
   const BACK = [1, 2];
@@ -869,19 +910,7 @@ function arrange(song, seed) {
       if (chance(rng, f != null ? 0.35 : end ? 1 : sc.bars === 16 && bar === 7 ? 0.6 : 0.2)) (sc.cuts = sc.cuts || []).push(cut(bar, gentle, f));
     }
   });
-  // which of the two sounds: held for a section, or morphing into it from the one before
-  const sounds = (key, have) => {
-    if (!have) return;
-    let cur = 0, used = false;
-    S.forEach((sc) => {
-      const to = sc.role === 'groove' ? (chance(rng, 0.8) ? 0 : 1) : sc.role === 'intro' || sc.role === 'outro' ? (chance(rng, 0.3) ? 1 : 0) : chance(rng, 0.65) ? 1 : 0;
-      if (to !== cur && chance(rng, 0.5)) sc[key] = ramp(sc.bars, cur, to); else if (to) sc[key] = 1;
-      cur = to; used = used || (!!to && (key !== 'bass' || !!sc.line));
-    });
-    if (!used) S[4][key] = chance(rng, 0.5) ? ramp(S[4].bars, 0, 1) : 1;
-  };
-  sounds('bass', !!song.acidAlt); sounds('kit', !!song.kitAlt);
-  // the hats' drawn movement: a section uses the levels, the lengths, both or neither
+  // the hats' movement: a section uses the levels, the lengths, both or neither
   const hv = hatsMove(song.hats, 'vel'), hl = hatsMove(song.hats, 'len');
   if (hv || hl) for (const sc of S) {
     const use = weighted(rng, [[1, 1], [1, 0], [0, 1], [0, 0]], [hv && hl ? 4 : 0, hv ? 3 : 0, hl ? 2 : 0, 2]);
@@ -983,7 +1012,6 @@ function sceneFor(song, card, listen) {
   if (id === 'bassAlt') sc.bass = 1;
   if (id === 'kitAlt') sc.kit = 1;
   if (id === 'delay' || id === 'editLine') sc.echo = 1; // the echo at its most, to set it by
-  if (id === 'sweep') { const d = card.draft || card.given; sc.sweep = d.at ? d.to : d.from; }
   return sc;
 }
 
@@ -1061,11 +1089,26 @@ function planSong(song, opts = {}) {
     }
     // the voice: each chosen step starts the next syllable
     if (sc.voice && hasVoice(song)) {
-      const vo = song.voice, syls = voiceSyls(vo.text), steps = voiceSteps(vo), midi = degreeMidi(song.key, song.scale, vo.pitch == null ? 14 : vo.pitch, BASS_BASE);
+      const vo = Object.assign(defaultWords(), song.voice), syls = voiceSyls(vo.text), steps = voiceSteps(vo), midi = degreeMidi(song.key, song.scale, vo.pitch, BASS_BASE);
+      const fx = { size: vo.size, breath: vo.breath, crush: vo.crush, ring: vo.ring }, short = 0.15 + 0.85 * clamp(vo.decay, 0, 1), asks = voiceAsks(vo);
+      // a stressed syllable: the start of a word that is not one of the little ones
+      const say = (k) => { const y = syls[k], one = y.wordStart && (k + 1 >= syls.length || syls[k + 1].wordStart); return { syl: y, stress: !!y.wordStart && !(one && VOX_WEAK.includes(y.text.toLowerCase())), pos: syls.length > 1 ? k / (syls.length - 1) : 1, ask: asks && k === syls.length - 1 }; };
       const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS]) ons.push(i);
       ons.forEach((i, q) => {
-        const len = Math.min((q + 1 < ons.length ? ons[q + 1] : n) - i, 4), k = q % syls.length;
-        events.push({ t: at(i), track: 'voice', v: 0.8, midi, dur: len * dur * 0.94, tempo: song.tempo, syl: syls[k], speak: vo.speak || 0, pos: syls.length > 1 ? k / (syls.length - 1) : 1 });
+        const until = q + 1 < ons.length ? at(ons[q + 1]) : t0 + n * dur;
+        if (!vo.free) {
+          const len = Math.min((q + 1 < ons.length ? ons[q + 1] : n) - i, 4);
+          events.push(Object.assign({ t: at(i), track: 'voice', v: 0.8, midi, dur: len * dur * 0.94 * short, tempo: song.tempo, speak: vo.speak, fx }, say(q % syls.length)));
+          return;
+        }
+        // spoken: the whole phrase from this step, each syllable as long as it takes to say
+        let cur = at(i);
+        for (let k = 0; k < syls.length; k++) {
+          const w = say(k), tm = voxTimes(w.syl, song.tempo), hold = (tm.vowel * (w.stress ? 1.5 : 1.15) + tm.coda);
+          if (cur + tm.pre + 0.05 > until) break;
+          events.push(Object.assign({ t: cur + tm.pre, track: 'voice', v: 0.8, midi, dur: Math.min(hold * short, until - cur - tm.pre), tempo: song.tempo, speak: vo.speak, fx }, w));
+          cur += tm.pre + hold + (k + 1 < syls.length && syls[k + 1].wordStart ? 0.035 : 0);
+        }
       });
     }
     marks.push({ t: t0, bars: sc.bars });
@@ -1220,33 +1263,58 @@ function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
    is as long as the step leaves room for. */
 let nzPhase = 1;
 const VOX_AMP = { vowel: 1, diph: 1, liquid: 0.75, glide: 0.75, nasal: 0.5, fric: 0.3, stop: 0.1, affric: 0.1, h: 0 };
+/* how long a syllable takes to say: the consonants before its vowel, the vowel, what follows */
+const voxSqueeze = (tempo) => clamp(stepDur(tempo || 120) / 0.125, 0.5, 1);
+const voxLen = (x, squeeze) => x.ms / 1000 * squeeze * (x.kind === 'vowel' || x.kind === 'diph' ? 1 : 0.75);
+function voxTimes(syl, tempo) {
+  const q = voxSqueeze(tempo), o = { pre: 0, vowel: 0, coda: 0 };
+  syl.phones.forEach((id, i) => { const d = voxLen(VOX_PHONES[id], q); if (syl.vowel < 0 || i < syl.vowel) o.pre += d; else if (i === syl.vowel) o.vowel = d; else o.coda += d; });
+  return o;
+}
+/* the buzz: a softer pulse than a saw, its harmonics falling off faster */
+const GLOTTAL = new WeakMap();
+function glottal(ctx) {
+  if (!GLOTTAL.has(ctx)) { const N = 48, re = new Float32Array(N), im = new Float32Array(N); for (let k = 1; k < N; k++) im[k] = Math.pow(k, -1.45); GLOTTAL.set(ctx, ctx.createPeriodicWave(re, im)); }
+  return GLOTTAL.get(ctx);
+}
+/* fewer bits: a staircase */
+const CRUSH = new Map();
+function crushCurve(levels) {
+  if (!CRUSH.has(levels)) { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.round(x * levels) / levels; } CRUSH.set(levels, c); }
+  return CRUSH.get(levels);
+}
 function playVoice(ctx, out, noise, ev, t) {
-  const ph = ev.syl.phones.map((x) => VOX_PHONES[x]), vi = ev.syl.vowel, step = stepDur(ev.tempo || 120);
-  const squeeze = clamp(step / 0.125, 0.5, 1), isV = (x) => x.kind === 'vowel' || x.kind === 'diph';
-  const cd = (x) => x.ms / 1000 * squeeze * (isV(x) ? 1 : 0.75);
+  const ph = ev.syl.phones.map((x) => VOX_PHONES[x]), vi = ev.syl.vowel, squeeze = voxSqueeze(ev.tempo);
+  const cd = (x) => voxLen(x, squeeze), fx = ev.fx || {};
   let pre = 0, coda = 0;
   ph.forEach((x, i) => { if (vi >= 0 && i < vi) pre += cd(x); else if (vi >= 0 && i > vi) coda += cd(x); });
   coda = Math.min(coda, ev.dur * 0.6);
   const t0 = Math.max(ctx.currentTime + 0.003, t - pre), f0 = midiHz(ev.midi);
-  const bus = ctx.createGain(), vg = ctx.createGain(), tilt = ctx.createBiquadFilter(), body = ctx.createGain(), ng = ctx.createGain(), nf = ctx.createBiquadFilter(), ns = ctx.createBufferSource();
-  bus.gain.value = 1.1 * ev.v; bus.connect(out); vg.gain.value = 0; vg.connect(bus); ng.gain.value = 0; ng.connect(bus);
-  tilt.type = 'lowpass'; tilt.frequency.value = 3200; tilt.Q.value = 0.5;
-  // spoken: a word starts high, every syllable falls, and the phrase sinks to its end
-  const sp = clamp(ev.speak || 0, 0, 1), pos = ev.pos == null ? 0 : ev.pos, semi = (x) => f0 * Math.pow(2, x / 12);
-  const fa = semi(sp * (3 - 5 * pos + (ev.syl.wordStart ? 2 : 0))), fb = semi(sp * (0.5 - 5 * pos - (pos >= 1 ? 4 : 2)));
-  const oscs = [];
-  for (const [type, g] of [['sawtooth', 1]]) {
-    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(fa, t0); if (sp > 0) o.frequency.exponentialRampToValueAtTime(fb, Math.max(t0 + 0.03, t + ev.dur)); og.gain.value = g * 0.5; o.connect(og); og.connect(tilt); oscs.push(o);
-  }
-  const F = [[5, 1], [9, 0.7], [10, 0.35]].map(([q, g]) => { const f = ctx.createBiquadFilter(), fg = ctx.createGain(); f.type = 'bandpass'; f.Q.value = q; fg.gain.value = g * 2.2; tilt.connect(f); f.connect(fg); fg.connect(vg); return f; });
-  body.gain.value = 0.12; tilt.connect(body); body.connect(vg); // a little of the source itself, for weight
+  const breath = clamp(fx.breath || 0, 0, 1), size = Math.pow(2, clamp(fx.size == null ? 0.5 : fx.size, 0, 1) - 0.5), crush = clamp(fx.crush || 0, 0, 1), ring = clamp(fx.ring || 0, 0, 1);
+  const bus = ctx.createGain(), vg = ctx.createGain(), tilt = ctx.createBiquadFilter(), src = ctx.createGain(), body = ctx.createGain(), ng = ctx.createGain(), nf = ctx.createBiquadFilter(), ns = ctx.createBufferSource(), air = ctx.createGain();
+  bus.gain.value = 1.1 * ev.v * (ev.stress ? 1.12 : 1) * Math.pow(size, 0.9) * (1 + breath * 0.6); vg.gain.value = 0; vg.connect(bus); ng.gain.value = 0; ng.connect(bus);
+  // after the mouth: fewer bits, then a ring modulator
+  let last = bus; const extra = [];
+  if (crush > 0.01) { const pre = ctx.createGain(), sh = ctx.createWaveShaper(), post = ctx.createGain(); pre.gain.value = 4; sh.curve = crushCurve(Math.max(2, Math.round(40 * Math.pow(1 - crush, 2.2) + 2))); post.gain.value = 1 / 3; last.connect(pre); pre.connect(sh); sh.connect(post); last = post; }
+  if (ring > 0.01) { const rg = ctx.createGain(), ro = ctx.createOscillator(), rd = ctx.createGain(); rg.gain.value = 1 - ring; ro.frequency.value = 30 + 170 * ring * ring; rd.gain.value = ring * 1.5; ro.connect(rd); rd.connect(rg.gain); last.connect(rg); last = rg; extra.push(ro); }
+  last.connect(out);
+  tilt.type = 'lowpass'; tilt.frequency.value = 3200; tilt.Q.value = 0.5; src.gain.value = 1 - breath * 0.97; tilt.connect(src);
+  // spoken: a stressed syllable starts high, every syllable falls, and the phrase sinks to its end, or rises to ask
+  const sp = clamp(ev.speak || 0, 0, 1), pos = ev.pos == null ? 0 : ev.pos, semi = (x) => f0 * Math.pow(2, x / 12), stress = ev.stress == null ? !!ev.syl.wordStart : ev.stress;
+  const fa = semi(sp * (3 - 5 * pos + (stress ? 2 : 0))), fb = ev.ask ? semi(2 + sp * 6) : semi(sp * (0.5 - 5 * pos - (pos >= 1 ? 4 : 2)));
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.setPeriodicWave(glottal(ctx)); o.frequency.setValueAtTime(fa, t0); if (sp > 0 || ev.ask) o.frequency.exponentialRampToValueAtTime(fb, Math.max(t0 + 0.03, t + ev.dur)); og.gain.value = 0.9; o.connect(og); og.connect(tilt);
+  // a throat is never quite steady: the pitch drifts a little, more the more it talks
+  if (sp > 0) { const lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = 5.3; lg.gain.value = f0 * 0.012 * sp; lf.connect(lg); lg.connect(o.frequency); extra.push(lf); }
+  const F = [[5, 1], [9, 0.7], [10, 0.35]].map(([q, g]) => { const f = ctx.createBiquadFilter(), fg = ctx.createGain(); f.type = 'bandpass'; f.Q.value = q; fg.gain.value = g * 2.2; src.connect(f); air.connect(f); f.connect(fg); fg.connect(vg); return f; });
+  body.gain.value = 0.12; src.connect(body); body.connect(vg); // a little of the source itself, for weight
   ns.buffer = noise; ns.loop = true; nf.type = 'bandpass'; ns.connect(nf); nf.connect(ng);
+  air.gain.value = 0.02 + breath * 1.6; ns.connect(air); // breath through the mouth: a trace of it always, all of it for a whisper
   let at = t0, first = true;
   ph.forEach((x, i) => {
     let d = cd(x);
     if (i === vi) d = Math.max(0.04, t + ev.dur - coda - at);
     else if (vi >= 0 && i > vi) d = Math.min(d, Math.max(0.01, (t + ev.dur - at) / (ph.length - i)));
-    F.forEach((f, k) => { if (first) f.frequency.setValueAtTime(x.f[k], at); else f.frequency.setTargetAtTime(x.f[k], at, 0.014); if (x.f2) f.frequency.setTargetAtTime(x.f2[k], at + d * 0.35, Math.max(0.01, d * 0.22)); });
+    F.forEach((f, k) => { if (first) f.frequency.setValueAtTime(x.f[k] * size, at); else f.frequency.setTargetAtTime(x.f[k] * size, at, 0.014); if (x.f2) f.frequency.setTargetAtTime(x.f2[k] * size, at + d * 0.35, Math.max(0.01, d * 0.22)); });
     vg.gain.setTargetAtTime(x.voiced ? VOX_AMP[x.kind] : 0, at, 0.008);
     const nz = x.noise || (x.kind === 'h' ? { hz: 1300, q: 0.6, gain: 0.25 } : null);
     if (nz) {
@@ -1260,10 +1328,10 @@ function playVoice(ctx, out, noise, ev, t) {
   });
   vg.gain.setTargetAtTime(0, at, 0.012);
   const end = at + 0.09;
-  for (const o of oscs) { o.start(t0); o.stop(end); }
+  o.start(t0); o.stop(end); for (const x of extra) { x.start(t0); x.stop(end); }
   nzPhase = (nzPhase * 16807) % 2147483647;
   ns.start(t0, nzPhase / 2147483647 * 0.5); ns.stop(end);
-  release(ns, bus);
+  release(ns, last);
 }
 /* seven drum voices: kick, snare, clap, rim shot, closed and open hat,
    cowbell. `choke`: seconds until the next closed hat cuts an open one; `len` scales a hat's length. */
@@ -1499,10 +1567,10 @@ function voxSyllables(text) {
 if (typeof module !== "undefined") module.exports = {
   clamp, lerp, clone, mod, mulberry, nextSeed, rngFrom, weighted,
   NOTE_NAMES, SCALES, DARK_SCALES, SCALE_NAMES, degreeMidi,
-  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, TOM, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, HELPER_EVERY, HELPER_START, DELAY_STEPS,
+  TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, TOM, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
-  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_MIN, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
-  genVoice, genAcid, genAcidBeat, varyBeat, genFill, genHats, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
+  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_PRESETS, hatPreset, HAT_MIN, VOICE_KNOBS, voiceAsks, voxTimes, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
+  genVoice, genAcid, genAcidBeat, varyBeat, genFill, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
   METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, morseFill, altDraft, TEST_ALTS, startTest, nextTest,

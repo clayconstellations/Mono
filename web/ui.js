@@ -182,6 +182,7 @@
     build(card, root) {
       const d = card.draft, box = h('div', 'kit'), head = h('div', 'kitrow kithead', '<span></span>');
       for (const [, label] of DRUM_KNOBS) head.appendChild(h('span', 'knob-label', label));
+      head.appendChild(h('span', 'knob-label', card.task === 'kit' ? 'Pattern' : ''));
       box.appendChild(head);
       for (const lane of KIT_ROWS) {
         const row = h('div', 'kitrow'), pads = h('div', 'kitpads');
@@ -191,6 +192,8 @@
         }
         row.appendChild(pads);
         for (const [key, label] of DRUM_KNOBS) knob(row, { label, value: d[lane][key], onInput: (v) => { d[lane][key] = v; if (lane === HAT) d[OPEN][key] = v; changed(false); autoAudition('drums', lane); }, onEnd: () => changed(true) });
+        if (lane === HAT && card.task === 'kit') knob(row, { label: 'Hat pattern', value: d[HAT].move || 0, min: 0, max: HAT_PRESETS - 1, step: 1, travel: 420, fmt: (v) => String(v), onInput: (v) => { d[HAT].move = v; d[OPEN].move = v; changed(false); }, onEnd: () => changed(true) });
+        else row.appendChild(h('span'));
         box.appendChild(row);
       }
       root.appendChild(box);
@@ -273,31 +276,9 @@
   TOOLS.beat = TOOLS.beatB = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
   TOOLS.beat2 = TOOLS.beatB2 = { build: (card, root) => drumGrid(root, card.draft, { bar: 1 }) };
   TOOLS.fill = { build: (card, root) => drumGrid(root, card.draft) };
-  /* the hats' movement: two rows of sixteen bars to draw on, how loud a hat
-     on each step is and how long it rings. Steps with a hat in this beat are lit. */
   const HAT_ICON = {
     vel: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13V9M8 13V6M13 13V3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     len: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3v10h12C9 13 4 10 2 3z" fill="currentColor"/></svg>',
-  };
-  TOOLS.hats = {
-    build(card, root) {
-      const d = card.draft, lanes = song.beats[card.target.beat] || blankLanes(16), bars = lanes[0].length / 16;
-      const kind = (j) => { let k = null; for (let b = 0; b < bars; b++) { if (isHit(lanes[OPEN][b * 16 + j])) k = 'open'; else if (isHit(lanes[HAT][b * 16 + j]) && !k) k = 'shut'; } return k; };
-      for (const key of ['vel', 'len']) {
-        const row = h('div', 'hatrow', HAT_ICON[key]), g = h('div', 'bars hat'); g.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-        g.setAttribute('role', 'group'); g.setAttribute('aria-label', key === 'vel' ? 'How loud each hat is' : 'How long each hat rings');
-        const cells = [];
-        for (let j = 0; j < barSteps(song); j++) { const k = kind(j), b = h('div', 'bar' + (j % 4 === 0 ? ' beat' : '') + (k ? '' : ' none') + (k === 'open' ? ' open' : '') + (j >= barSteps(song) ? ' out' : ''), '<i></i>'); b.dataset.step = j; g.appendChild(b); cells.push(b); }
-        const paint = () => cells.forEach((b, j) => { b.firstChild.style.height = (d[key][j] * 100) + '%'; });
-        let id = null;
-        const at = (e) => { const r = g.getBoundingClientRect(), j = clamp(Math.floor((e.clientX - r.left) / r.width * barSteps(song)), 0, barSteps(song) - 1), v = Math.round(clamp(1 - (e.clientY - r.top) / r.height, HAT_MIN, 1) * 100) / 100; if (d[key][j] === v) return; d[key][j] = v; paint(); changed(false); };
-        g.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { g.setPointerCapture(id); } catch (_) {} at(e); });
-        g.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
-        const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
-        g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
-        paint(); row.appendChild(g); root.appendChild(row);
-      }
-    },
   };
   /* after the cards: a bar of drums and, for the drum picked on the left, its sound */
   TOOLS.editBeat = {
@@ -493,7 +474,7 @@
       const now = new Date(), two = (n) => String(n).padStart(2, '0'), row = h('div', 'datefields'), f = [];
       let draw = () => {};
       for (const [key, label, max, hint] of [['d', 'Day', 2, two(now.getDate())], ['m', 'Month', 2, two(now.getMonth() + 1)], ['y', 'Year', 4, String(now.getFullYear())]]) {
-        const i = altField(card, key, { label, digits: true, max, hint, show: () => draw() }); f.push(i); row.appendChild(i);
+        const i = altField(card, key, { label, digits: true, max, hint, show: () => draw() }), box = h('label', 'datefield'); f.push(i); box.appendChild(i); box.appendChild(h('small', null, label)); row.appendChild(box);
         i.addEventListener('input', () => { const k = f.indexOf(i); if (i.value.length >= max && k < 2) f[k + 1].focus(); });
       }
       root.appendChild(row); draw = linePeek(root, card); altFoot(root, card);
@@ -594,15 +575,21 @@
   };
   /* the voice: sixteen steps, each one that is on says the next syllable;
      then its pitch, and how much it talks rather than drones */
+  const FREE_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   TOOLS.voice = {
     build(card, root) {
       const d = card.draft, wrap = h('div', 'seq'), row = h('div', 'gates say'), syls = voiceSyls(song.voice.text), keys = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-      const paint = () => { let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); b.firstChild.textContent = d.steps[i] && syls.length ? syls[q++ % syls.length].text : ''; }); };
+      const paint = () => { let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); b.firstChild.textContent = d.steps[i] && syls.length ? (d.free ? syls.map((y) => y.text).join(' ') : syls[q++ % syls.length].text) : ''; }); };
       for (let i = 0; i < barSteps(song); i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1), disabled: i >= barSteps(song) }));
       wrap.appendChild(row); root.appendChild(wrap);
-      const g = h('div', 'knobgrid'); g.style.setProperty('--cols', 2); g.style.maxWidth = '260px'; g.style.setProperty('--kd', '72px'); g.style.marginTop = '16px';
-      knob(g, { label: 'Pitch', value: d.pitch, min: 0, max: BASS_DEGREES - 1, step: 1, fmt: (v) => { const m = degreeMidi(song.key, song.scale, v, BASS_BASE); return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }, onInput: (v) => { d.pitch = v; changed(false); }, onEnd: () => changed(true) });
-      knob(g, { label: 'Talk', value: d.speak, onInput: (v) => { d.speak = v; changed(false); }, onEnd: () => changed(true) });
+      const g = h('div', 'knobgrid voxknobs'); g.style.setProperty('--cols', 4);
+      const VOX_LABEL = { pitch: 'Pitch', speak: 'Talk', decay: 'Decay', size: 'Size', breath: 'Breath', crush: 'Crush', ring: 'Ring' };
+      for (const key of VOICE_KNOBS) {
+        if (key === 'pitch') knob(g, { label: 'Pitch', value: d.pitch, min: 0, max: BASS_DEGREES - 1, step: 1, fmt: (v) => { const m = degreeMidi(song.key, song.scale, v, BASS_BASE); return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }, onInput: (v) => { d.pitch = v; changed(false); }, onEnd: () => changed(true) });
+        else knob(g, { label: VOX_LABEL[key], value: d[key], bipolar: key === 'size', onInput: (v) => { d[key] = v; changed(false); }, onEnd: () => changed(true) });
+      }
+      // spoken: a step starts the whole phrase, said at the speed of speech
+      const fk = h('div', 'keys'); cap(fk, FREE_ICON, () => { d.free = !d.free; changed(true); refreshTool(); }, { lit: !!d.free, label: 'Spoken freely, off the grid' }); g.appendChild(fk);
       root.appendChild(g); paint();
     },
   };
@@ -624,19 +611,6 @@
     if (on) setTimeout(() => window.scrollTo(0, 0), 60);
   }
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (document.body.classList.contains('typing')) typing(true); });
-  /* the sweep, in two parts: the filter where it starts, then where it ends.
-     The loop plays the end being set; the arrangement plays the sweep. */
-  const SWEEP_ICON = ['<svg viewBox="0 0 32 20" width="34" height="22" aria-hidden="true"><path d="M5 15L27 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="5" cy="15" r="4" fill="currentColor"/></svg>',
-    '<svg viewBox="0 0 32 20" width="34" height="22" aria-hidden="true"><path d="M5 15L27 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><circle cx="27" cy="5" r="4" fill="currentColor"/></svg>'];
-  TOOLS.sweep = {
-    build(card, root) {
-      const d = card.draft, k = h('div', 'keys');
-      for (const at of [0, 1]) cap(k, SWEEP_ICON[at], () => { d.at = at; changed(true); refreshTool(); retitle(); }, { lit: d.at === at, label: at ? 'Where the sweep ends' : 'Where the sweep starts', cls: 'wide' });
-      root.appendChild(k);
-      const key = d.at ? 'to' : 'from';
-      knob(root, { label: 'Cutoff', value: d[key], big: true, travel: 240, onInput: (v) => { d[key] = v; changed(false); }, onEnd: () => changed(true) });
-    },
-  };
   /* ==========================================================================
      The card on the table
      ========================================================================== */
@@ -657,7 +631,6 @@
     beatB: () => ["Let's go again.", 'One more for good measure.'],
     beatB2: () => ['Another one.', 'Switch it up.'],
     fill: () => ['Program a fill.', "It's time for another episode of Dr. Fill."],
-    hats: () => ['Hat automation:', 'Hat tricks:', 'The hats need some love.'],
     line: () => ["Let's do some acid.", 'Do bass to it.', 'And now this.', 'Drop some acid.', 'Program your bass.', 'Give me a proper filthy synth line.'],
     line2: () => ['Another one.', 'Make a variation.', 'Another bass part.'],
     line3: () => ['One more!', 'One more time.', "Program another. It's really not hard."],
@@ -665,7 +638,6 @@
     voice: () => ['Robot language.', 'Robot rhythm.', 'Where do they go?', 'How should they go?'],
     master: () => ['Master effects:', 'Apply master effects.', 'Idk why everyone says mixing is so hard.', 'Last looks.', 'Finishing touches.', "You're almost there.", "Don't overdo it."],
     name: () => ['Name this monster.', 'What do we call this thing?', 'What are we naming this?', 'What do we call this?', 'Want to name it?'],
-    sweep: (c) => [(c.draft || c.given).at ? 'Filter wide open: where does the sweep end?' : 'Filter shut: where does the sweep start?'],
     editBeat: (c) => [c.target.fill != null ? `Edit fill ${c.target.fill + 1}` : `Edit ${beatOf(c)}` + (song.beats[c.target.beat][0].length > 16 ? `, bar ${(c.target.bar || 0) + 1}` : '')],
     editLine: (c) => [`Edit ${lineOf(c)}`],
   };
@@ -679,7 +651,7 @@
     tapBeat: () => 'Tap a rhythm on the pad.',
     pong: () => 'Play Pong.',
   };
-  const titleOf = (card) => { if (card.alt && !card.altOff) return ALT_TITLE[card.alt](card); const all = TITLE[card.task](card); return all[(card.seed >>> 0) % all.length]; };
+  const titleOf = (card) => { if (card.alt && ALT_TITLE[card.alt]) return ALT_TITLE[card.alt](card); const all = TITLE[card.task](card); return all[((card.say == null ? card.seed : card.say) >>> 0) % all.length]; };
   const ensureDraft = (card) => { if (card.draft === undefined && card.given !== undefined) card.draft = clone(card.given); };
   let cardEl = null, toolEl = null, toolRev = 0;
   const retitle = () => { if (!cardEl || !song.current) return; const el = cardEl.querySelector('h2'), t = titleOf(song.current); el.textContent = t; el.classList.toggle('long', t.length > 44 && t.length <= 68); el.classList.toggle('xlong', t.length > 68); };
@@ -696,7 +668,7 @@
       <h2></h2>
       <div class="tool"></div>
       <div class="cardfoot">
-        <button class="cap" id="rerollBtn" type="button" aria-label="Reroll: have this card generate something" title="Reroll"><span class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b class="mono" id="helperCount"></b></button><span></span>
+        <button class="cap die" id="rerollBtn" type="button" aria-label="Reroll: have this card generate something" title="Reroll"><i></i><i></i><i></i><i></i><i></i></button><span></span>
         <button class="cap" id="doneBtn" type="button" aria-label="Done" title="Done"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
     table.innerHTML = ''; table.appendChild(el);
     cardEl = el; toolEl = el.querySelector('.tool');
@@ -755,7 +727,7 @@
 
   /* ---------- after the cards: the arrangement the app wrote, and a way into every loop ---------- */
   const BEAT_KEY = { a: 'Beat A', b: 'Beat B' }, LINE_NO = { main: 1, b: 2, c: 3 };
-  const DIE = '<span class="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+  const DIE = '<i></i><i></i><i></i><i></i><i></i>';
   /* the cards are done: one last one, with nothing on it but play */
   const finalePending = () => !!song.ended && song.revealed === false;
   function echoOut() {
@@ -801,18 +773,16 @@
     const dr = row('Drums', 'rhythm');
     for (const b of madeBeats(song)) { const bars = song.beats[b][0].length / 16; for (let k = 0; k < bars; k++) key(dr, BEAT_KEY[b] + (bars > 1 ? ' ' + (k + 1) : ''), 'editBeat', { beat: b, bar: k }); }
     song.fills.forEach((f, i) => key(dr, 'Fill ' + (i + 1), 'editBeat', { fill: i }));
-    key(dr, 'Hats', 'hats', {});
     key(dr, 'Sounds', 'kit', {}); key(dr, 'Sounds 2', 'kitAlt', {});
     const bs = row('Bass', 'pitch');
     for (const l of madeLines(song)) key(bs, 'Line ' + LINE_NO[l], 'editLine', { line: l });
-    key(bs, 'Sweep', 'sweep', {});
     key(bs, 'Sound 2', 'bassAlt', {});
     if (canOpen(song, 'words', {})) { const vo = row('Voice', 'movement'); key(vo, 'Words', 'words', {}); key(vo, 'Steps', 'voice', {}); }
     const sg = row('Track', 'song');
     for (const [id, label] of [['tempo', 'Tempo'], ['key', 'Key'], ['master', 'Master'], ['name', 'Name']]) key(sg, label, id, {});
     el.appendChild(body);
     const foot = h('div', 'cardfoot');
-    cap(foot, DIE, () => { song.arr = arrange(song); listen = null; save(true); showMap(false); renderStrip(); replan(true); }, { label: 'Arrange it another way' }).id = 'rerollBtn';
+    cap(foot, DIE, () => { song.arr = arrange(song); listen = null; save(true); showMap(false); renderStrip(); replan(true); }, { label: 'Arrange it another way', cls: 'die' }).id = 'rerollBtn';
     foot.appendChild(h('span'));
     el.appendChild(foot);
     table.innerHTML = ''; table.appendChild(el);
@@ -831,7 +801,6 @@
     const card = song.current;
     $('#tempoOut').classList.toggle('open', !!headCard());
     $('#swingOut').classList.toggle('open', !!headCard());
-    if (cardEl && card) { cardEl.querySelector('#helperCount').textContent = song.helpers; cardEl.querySelector('#rerollBtn').disabled = song.helpers < 1; }
   }
   for (const [key, label, min, max, px] of HEAD_NUMS) dragNum($('#' + key + 'Out'), {
     label, min, max, px, get: () => headVal(key),
