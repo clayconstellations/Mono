@@ -405,7 +405,7 @@
       row.appendChild(b);
     };
     const row = (chars, more) => { const r = h('div', 'kbrow'); for (const ch of chars) key(r, ch, ch); if (more) more(r); kb.appendChild(r); return r; };
-    if (kind === '123') row('1234567890', (r) => key(r, BACK_ICON, 'back', 'back'));
+    if (kind === '123') { row('1234567890'); row('', (r) => key(r, BACK_ICON, 'back', 'back')); }
     else {
       if (o.digits) row('1234567890');
       row('qwertyuiop'); row('asdfghjkl');
@@ -441,20 +441,23 @@
       // the surface: the tank rocking, a few standing waves, a ripple running across
       const surf = (x, t) => clamp(0.5 + 0.3 * Math.sin(t * 1.5 + ph[0]) * (x - 0.5) * 2 * Math.cos(t * 0.37 + ph[4]) + 0.15 * Math.cos(Math.PI * x) * Math.sin(t * 2.3 + ph[1]) + 0.11 * Math.cos(2 * Math.PI * x) * Math.sin(t * 3.4 + ph[2]) + 0.07 * Math.sin(5 * Math.PI * x - t * 4.6 + ph[3]) + 0.04 * Math.sin(9 * Math.PI * x + t * 6.1), 0.04, 0.97);
       let frozen = null, at = 0;
+      const drainAt = Array.from({ length: 16 }, () => r());
       const paint = () => {
         if (!cv.isConnected || rev !== toolRev) return;
         const b = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.round(b.width * dpr), H = Math.round(b.height * dpr);
         if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, k = frozen ? clamp((now - at) / 2200, 0, 1) : 0, e = k * k * (3 - 2 * k);
+        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, el = frozen ? now - at : 0, k = clamp(el / 1500, 0, 1), k1 = clamp(el / 380, 0, 1), e = k1 * k1 * (3 - 2 * k1);
         g.clearRect(0, 0, W, H);
         const top = (px) => {
           const x = px / W, y = surf(x, t);
           if (!frozen) return y;
           const i = Math.min(BS - 1, Math.floor(x * BS)), c = card.draft[i];
-          return y + ((isHit(c) ? (c.n.s + 0.5) / BASS_DEGREES : 0) - y) * e;
+          // first the surface squares off into the steps; then it drains, each step's column sinking in its own time, and the sliders are left standing
+          const lvl = y + ((isHit(c) ? (c.n.s + 0.5) / BASS_DEGREES : 0) - y) * e, w = clamp((el - 260 - drainAt[i] * 420) / 780, 0, 1);
+          return lvl * (1 - w * w * (3 - 2 * w));
         };
         const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, '#C8FF3D'); fill.addColorStop(1, '#3FA80E');
-        g.fillStyle = fill; g.globalAlpha = 1 - 0.25 * e;
+        g.fillStyle = fill; g.globalAlpha = 1 - 0.35 * clamp((el - 260) / 1100, 0, 1);
         g.beginPath(); g.moveTo(0, H);
         for (let px = 0; px <= W; px += 2) g.lineTo(px, H - top(Math.min(px, W - 1)) * H);
         g.lineTo(W, H); g.closePath(); g.fill();
@@ -469,6 +472,8 @@
         frozen = { t: performance.now() - t00 }; at = performance.now();
         st.h = Array.from({ length: 16 }, (x, i) => Math.round(surf((i % BS + 0.5) / BS, frozen.t / 1000) * 1000) / 1000);
         altMade(card); changed(true);
+        // the sliders are there under the liquid from now on, set to what was grabbed
+        const seq = root.querySelector('.seq'); if (seq) { seq.querySelectorAll('.scol').forEach((col, i) => paintCol(col, card.draft[i])); seq.classList.add('drain'); }
       };
       root.addEventListener('pointerdown', grab);
       requestAnimationFrame(paint);
@@ -563,10 +568,13 @@
       if (!Array.isArray(st.rows)) { st.rows = Array(16).fill(null); st.acc = Array(16).fill(false); }
       for (let j = 0; j < BS; j++) { const lane = h('s'); lane.dataset.step = j; lane.style.left = (j / BS * 100) + '%'; lane.style.width = (100 / BS) + '%'; field.appendChild(lane); const d = h('u'); field.appendChild(d); dots.push(d); }
       field.appendChild(bat); field.appendChild(ball); root.appendChild(field); altFoot(root, card);
-      let batY = TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1, serve = -0.45;
+      let batY = TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1, serve = -0.45, marks = [];
+      const pr = rngFrom((card.seed ^ 0x9e37) >>> 0);
+      // a crossing writes three to five notes, evenly spread, falling where it can on steps not yet written
+      const plan = () => { let best = []; for (let t = 0; t < 3; t++) { const n = rint(pr, 3, 5), gap = BS / n, off = pr() * gap, cols = [...new Set(Array.from({ length: n }, (x, k) => clamp(Math.round(off + k * gap), 0, BS - 1)))]; if (!best.length || cols.filter((c) => st.rows[c] == null).length > best.filter((c) => st.rows[c] == null).length) best = cols; } marks = best; };
       const place = (el, c, row) => { el.style.left = ((c + 0.5) / BS * 100) + '%'; el.style.bottom = (row / TOP * 100) + '%'; };
       const trail = () => dots.forEach((d, j) => { const r = st.rows[j]; d.style.display = r == null ? 'none' : ''; d.classList.toggle('acc', !!st.acc[j]); if (r != null) place(d, j, clamp(r, 0, TOP)); });
-      const mark = (bounced) => { st.rows[col] = Math.round(y); st.acc[col] = !!bounced; altMade(card); trail(); changed(false); };
+      const mark = (bounced) => { if (!marks.includes(col)) return; st.rows[col] = Math.round(y); st.acc[col] = !!bounced; altMade(card); trail(); changed(false); };
       const steer = (v) => { v = clamp(v, -1.5, 1.5); return Math.abs(v) < 0.12 ? (v < 0 ? -0.12 : 0.12) : v; };
       const draw = () => { bat.style.bottom = (batY / TOP * 100) + '%'; ball.style.display = serving && st.rows.some((r) => r != null) ? 'none' : ''; place(ball, serving ? 0 : col, serving ? batY : y); };
       const step = () => {
@@ -577,15 +585,15 @@
           if (y < 0) { y = -y; vy = -vy; b = true; } else if (y > TOP) { y = 2 * TOP - y; vy = -vy; b = true; }
           if (col <= 0 && dir < 0) {
             // back at the bat: returned, it goes round again, writing over what it wrote; missed, the line stays as it is
-            if (Math.abs(y - batY) <= 3.2) { col = 0; dir = 1; vy = steer(vy * 0.7 + (y - batY) * 0.3); mark(b); } else { serving = true; changed(true); }
-          } else { mark(b); if (col >= BS - 1) dir = -1; }
+            if (Math.abs(y - batY) <= 3.2) { col = 0; dir = 1; vy = steer(vy * 0.7 + (y - batY) * 0.3); plan(); mark(b); } else { serving = true; changed(true); }
+          } else { mark(b); if (col >= BS - 1) { dir = -1; plan(); } }
         }
         draw();
       };
-      const timer = setInterval(step, 105);
+      const timer = setInterval(step, 62);
       let id = null;
       const aim = (e) => { const r = field.getBoundingClientRect(); batY = clamp((1 - (e.clientY - r.top) / r.height) * TOP, 0, TOP); draw(); };
-      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) { serving = false; col = 0; y = batY; dir = 1; serve = -serve; vy = serve; mark(false); draw(); } });
+      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) { serving = false; col = 0; y = batY; dir = 1; serve = -serve; vy = serve; plan(); mark(false); draw(); } });
       field.addEventListener('pointermove', (e) => { if (e.pointerId === id) aim(e); });
       const end = (e) => { if (e.pointerId === id) id = null; };
       field.addEventListener('pointerup', end); field.addEventListener('pointercancel', end);
@@ -634,7 +642,11 @@
         let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); const k = d.steps[i] ? q++ : -1; b.firstChild.textContent = k >= 0 && syls.length ? (d.free ? syls.map((y) => y.text).join(' ') : k < fits ? syls[k % syls.length].text : '') : ''; });
       };
       for (let i = 0; i < barSteps(song); i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1), disabled: i >= barSteps(song) }));
-      wrap.appendChild(row); root.appendChild(wrap);
+      wrap.appendChild(row);
+      // which turns of the phrase are spoken, in every four
+      const turns = h('div', 'turns'), tk = []; if (!Array.isArray(d.bars)) d.bars = [true, true, true, true];
+      for (let k = 0; k < 4; k++) tk.push(cap(turns, '<span>' + (k + 1) + '</span>', () => { d.bars[k] = !d.bars[k]; if (!d.bars.some(Boolean)) d.bars[k] = true; tk.forEach((b, j) => b.classList.toggle('lit', !!d.bars[j])); changed(true); }, { cls: 'turn', lit: !!d.bars[k], label: 'Speak in bar ' + (k + 1) + ' of four' }));
+      wrap.appendChild(turns); root.appendChild(wrap);
       const g = h('div', 'knobgrid voxknobs'); g.style.setProperty('--cols', 5);
       const VOX_LABEL = { pitch: 'Pitch', speak: 'Talk', human: 'Human', decay: 'Decay', size: 'Size', breath: 'Breath', crush: 'Crush', ring: 'Ring' };
       for (const key of VOICE_KNOBS) {
@@ -1108,7 +1120,8 @@
     return [buf.getChannelData(0), buf.getChannelData(1)];
   }
   let exporting = false;
-  async function exportSong() {
+  /* what: 'mix' (one WAV), 'stems' or 'both' (a zip) */
+  async function exportSong(what = 'both') {
     if (exporting) return;
     const pv = clone(song); pv.current = null;
     if (!pv.arr) pv.arr = arrange(pv, pv.seed); // mid-cards: an arrangement of what there is so far
@@ -1117,14 +1130,14 @@
     exporting = true; $('#exportBtn').classList.add('lit');
     try {
       const base = fileSafe(pv.name || 'mono-' + pv.seed.toString(36));
-      toast('mix');
-      const files = [{ name: `${base}/${base}-mix.wav`, data: encodeWav(await renderPlan(pv, plan, null), EXPORT_SR) }];
-      const used = TRACKS.filter((t) => plan.events.some((e) => e.track === t));
+      const files = [];
+      if (what !== 'stems') { toast('mix'); files.push({ name: what === 'mix' ? `${base}.wav` : `${base}/${base}-mix.wav`, data: encodeWav(await renderPlan(pv, plan, null), EXPORT_SR) }); }
+      const used = what === 'mix' ? [] : TRACKS.filter((t) => plan.events.some((e) => e.track === t));
       for (const [k, t] of used.entries()) {
         toast(`stem ${k + 1}/${used.length}`);
         files.push({ name: `${base}/stems/${k + 1}-${t}.wav`, data: encodeWav(await renderPlan(pv, plan, t), EXPORT_SR) });
       }
-      const zip = new Blob([zipStore(files)], { type: 'application/zip' }), filename = `${base}.zip`;
+      const one = what === 'mix', zip = one ? new Blob([files[0].data], { type: 'audio/wav' }) : new Blob([zipStore(files)], { type: 'application/zip' }), filename = one ? `${base}.wav` : `${base}.zip`;
       const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
       if (dl) { try { await dl.save({ filename, data: zip }); toast('⤓ ' + filename); } catch (e) { toast('×'); } }
       else {
@@ -1137,7 +1150,9 @@
       toast('× ' + (e && e.message ? e.message : e));
     } finally { exporting = false; $('#exportBtn').classList.remove('lit'); }
   }
-  $('#exportBtn').addEventListener('click', exportSong);
+  $('#exportBtn').addEventListener('click', () => { if (!exporting) $('#export').classList.add('open'); });
+  $('#export').addEventListener('click', (e) => { if (e.target.id === 'export') $('#export').classList.remove('open'); });
+  for (const b of document.querySelectorAll('#export [data-what]')) b.addEventListener('click', () => { $('#export').classList.remove('open'); exportSong(b.dataset.what); });
 
   /* ---------- timer, menu ---------- */
   setInterval(() => {

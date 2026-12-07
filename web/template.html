@@ -64,16 +64,16 @@ button { font-family: inherit; }
 .cap {
   position: relative; border: 1.5px solid var(--edge); border-radius: 10px;
   background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo));
-  color: var(--ink); cursor: pointer; box-shadow: 3px 4px 0 var(--shadow);
+  color: var(--ink); cursor: pointer; box-shadow: 0.38px 0.5px 0 var(--shadow), 0.75px 1px 0 var(--shadow), 1.12px 1.5px 0 var(--shadow), 1.5px 2px 0 var(--shadow), 1.88px 2.5px 0 var(--shadow), 2.25px 3px 0 var(--shadow), 2.62px 3.5px 0 var(--shadow), 3px 4px 0 var(--shadow);
   transition: transform .07s, box-shadow .07s, background-color .12s;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
-.cap:active, .cap.pressed { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.cap:active, .cap.pressed { transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); }
 .cap:focus-visible { outline: 2px solid var(--hold); outline-offset: 3px; }
 .cap.lit, .cap[aria-pressed="true"] {
   background: var(--hold); color: var(--on-ink); border-color: transparent;
-  transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
+  transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
 }
 .cap:disabled { opacity: .35; cursor: default; }
 
@@ -84,7 +84,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 #play.lit .ic-stop { display: block; }
 .readout {
   flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; width: 52px; height: 38px; border-radius: 10px;
-  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); border: 1.5px solid var(--edge); box-shadow: 3px 4px 0 var(--shadow); user-select: none;
+  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); border: 1.5px solid var(--edge); box-shadow: 0.38px 0.5px 0 var(--shadow), 0.75px 1px 0 var(--shadow), 1.12px 1.5px 0 var(--shadow), 1.5px 2px 0 var(--shadow), 1.88px 2.5px 0 var(--shadow), 2.25px 3px 0 var(--shadow), 2.62px 3.5px 0 var(--shadow), 3px 4px 0 var(--shadow); user-select: none;
 }
 .readout b { font: 700 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .readout span { font: 600 8px/1 var(--font-ui); letter-spacing: .16em; color: var(--muted); }
@@ -97,7 +97,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .card {
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0;
   background: var(--face); border: 1.5px solid var(--edge); border-radius: 18px;
-  box-shadow: 5px 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
+  box-shadow: 0.42px 0.5px 0 var(--shadow), 0.83px 1px 0 var(--shadow), 1.25px 1.5px 0 var(--shadow), 1.67px 2px 0 var(--shadow), 2.08px 2.5px 0 var(--shadow), 2.5px 3px 0 var(--shadow), 2.92px 3.5px 0 var(--shadow), 3.33px 4px 0 var(--shadow), 3.75px 4.5px 0 var(--shadow), 4.17px 5px 0 var(--shadow), 4.58px 5.5px 0 var(--shadow), 5px 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
   padding: 14px 14px 12px; transform-origin: 50% 60%; backface-visibility: hidden; overflow: hidden;
 }
 .card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--cc, var(--edge)); }
@@ -154,7 +154,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knob-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .knob-dial .trk { fill: none; stroke: var(--track); stroke-width: 4; stroke-linecap: round; }
 .knob-dial .val { fill: none; stroke: var(--accent, var(--ink)); stroke-width: 4; stroke-linecap: round; }
-.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 2px 3px 0 var(--shadow); }
+.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 .knob-ptr { position: absolute; inset: 0; transform: rotate(var(--rot)); }
 .knob-ptr::after { content: ''; position: absolute; top: 10%; left: 50%; width: 2.5px; height: 30%; background: var(--ink); border-radius: 2px; transform: translateX(-50%); }
 .knob-value { font: 500 10.5px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
@@ -178,11 +178,11 @@ header .cap { width: 42px; height: 38px; flex: none; }
 @keyframes caret { to { opacity: 0; } }
 .kb { display: grid; gap: clamp(4px, .9vh, 7px); width: 100%; max-width: 400px; padding-right: 3px; }
 .kbrow { display: flex; gap: 4px; justify-content: center; }
-.cap.kbk { flex: 1 1 0; min-width: 0; max-width: 38px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 2px 3px 0 var(--shadow); font: 700 15px/1 var(--font-ui); text-transform: uppercase; touch-action: none; }
-.cap.kbk.back { flex: 1.5 1 0; max-width: 58px; margin-left: 4px; }
-.cap.kbk.space { flex: 6 1 0; max-width: 220px; }
+.cap.kbk { flex: none; min-width: 0; width: calc((100% - 36px) / 10); height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); font: 700 15px/1 var(--font-ui); text-transform: uppercase; touch-action: none; }
+
+.cap.kbk.space { width: calc((100% - 36px) / 10 * 5 + 16px); }
 .keys.altfoot { margin-top: clamp(2px, 1vh, 12px); }
-.kbrow > .cap:not(.kbk) { flex: none; width: 40px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; margin-left: 8px; box-shadow: 2px 3px 0 var(--shadow); }
+.kbrow > .cap:not(.kbk) { flex: none; width: calc((100% - 36px) / 10); height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 .tool:has(.kb) .seq.short .sliders { height: clamp(70px, 40vh - 190px, 200px); }
 .faders { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 400px; --accent: var(--cc); }
 .fader { display: grid; justify-items: center; gap: 6px; }
@@ -241,14 +241,14 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .pong u { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 2px; background: var(--cc); opacity: .7; }
 /* the phone as two knobs: across is the cutoff, up is the resonance */
 .xy { position: relative; width: min(100%, 300px, 38vh); aspect-ratio: 1; border-radius: 16px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)); background-size: 1px 100%, 100% 1px; background-position: center; background-repeat: no-repeat; }
-.xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 2px 3px 0 var(--shadow); }
+.xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 /* the last card: play */
 .card.finale .tool { display: grid; align-content: center; justify-items: center; gap: 22px; }
 .card h2.long { font-size: clamp(15px, 4.1vw, 17px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
 .card h2.xlong { font-size: clamp(12.5px, 3.3vw, 14px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
 .card.finale h2 { justify-content: center; text-align: center; margin-left: 4px; }
-.cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 5px 7px 0 var(--shadow); }
-.cap.bigplay:active { box-shadow: 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
+.cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 0.36px 0.5px 0 var(--shadow), 0.71px 1px 0 var(--shadow), 1.07px 1.5px 0 var(--shadow), 1.43px 2px 0 var(--shadow), 1.79px 2.5px 0 var(--shadow), 2.14px 3px 0 var(--shadow), 2.5px 3.5px 0 var(--shadow), 2.86px 4px 0 var(--shadow), 3.21px 4.5px 0 var(--shadow), 3.57px 5px 0 var(--shadow), 3.93px 5.5px 0 var(--shadow), 4.29px 6px 0 var(--shadow), 4.64px 6.5px 0 var(--shadow), 5px 7px 0 var(--shadow); }
+.cap.bigplay:active { box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
 .finalname { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); min-height: 1em; }
 /* a picture to draw: sixteen columns, twelve rows */
 .picture { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; width: 100%; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
@@ -266,6 +266,14 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .seq.veiled > *, .seq.veiled .sliders > * { visibility: hidden; }
 .seq.veiled .sliders { visibility: visible; cursor: pointer; background: var(--well); border-radius: 8px; overflow: hidden; }
 .seq.veiled .sliders canvas.slosh { visibility: visible; }
+.seq.veiled.drain .sliders > * { visibility: visible; animation: fadein .3s ease-out both; }
+.seq.veiled.drain .sliders canvas.slosh { animation: none; }
+@keyframes fadein { from { opacity: 0; } }
+.turns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+.cap.turn { height: clamp(22px, 3.6vh, 30px); border-radius: 5px; color: var(--muted); font: 700 11px/1 var(--font-mono); }
+.cap.turn.lit { color: var(--on-ink); }
+.sheet .cap.what { width: 76px; height: 70px; display: grid; gap: 4px; align-content: center; justify-items: center; }
+.sheet .cap.what small { font: 700 9.5px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; }
 @keyframes comeup { from { opacity: 0; transform: translateY(10px); } }
 .seq.reveal .gates { animation: comeup .45s ease-out both; }
 .seq.reveal .gates + .gates { animation-delay: .08s; }
@@ -276,7 +284,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .gates.bits i.on { background: var(--hold); color: var(--on-ink); border-color: transparent; }
 .rootline { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--cc) 55%, transparent); pointer-events: none; }
 .gates { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
-.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 1px 2px 0 var(--shadow); color: var(--muted); }
+.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); color: var(--muted); }
 .cap.gate.lit { color: var(--on-ink); }
 .gate.none { height: 34px; }
 .gates.say .cap.gate { height: 96px; overflow: hidden; }
@@ -286,7 +294,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knobgrid.acid { --kd: clamp(64px, 19vw, 84px); max-width: 360px; gap: 16px 4px; }
 .mono.big { font: 600 26px/1 var(--font-mono); }
 .dragnum { cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
-.dragnum.active, .cap.dragnum.active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.dragnum.active, .cap.dragnum.active { transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); }
 .opt.dragnum small { letter-spacing: .14em; }
 /* after the cards: the map of every part */
 .card.map h2 { margin-left: 4px; justify-content: center; text-align: center; }
@@ -368,7 +376,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .vol:focus-visible { box-shadow: 0 0 0 2px var(--hold); }
 .arrsec s.hd { position: absolute; left: 0; top: 0; height: 3px; background: var(--c-rhythm); opacity: .5; border-radius: 6px 0 0 0; text-decoration: none; }
 .arrsec i.mt { opacity: .45; }
-.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 1px 2px 0 var(--shadow); }
+.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); }
 .secs { display: flex; gap: 6px; height: 40px; }
 .sec {
   flex: 0 1 64px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: var(--well); padding: 4px 5px;
@@ -393,7 +401,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 /* ---------- sheet (new song, theme) ---------- */
 .sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.45); z-index: 50; }
 .sheet.open { display: grid; }
-.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 5px 6px 0 var(--shadow); min-width: 260px; }
+.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 0.42px 0.5px 0 var(--shadow), 0.83px 1px 0 var(--shadow), 1.25px 1.5px 0 var(--shadow), 1.67px 2px 0 var(--shadow), 2.08px 2.5px 0 var(--shadow), 2.5px 3px 0 var(--shadow), 2.92px 3.5px 0 var(--shadow), 3.33px 4px 0 var(--shadow), 3.75px 4.5px 0 var(--shadow), 4.17px 5px 0 var(--shadow), 4.58px 5.5px 0 var(--shadow), 5px 6px 0 var(--shadow); min-width: 260px; }
 .sheet .row { display: flex; gap: 12px; }
 .sheet .cap { width: 64px; height: 56px; }
 .sheet .cap.sw { width: 46px; height: 46px; padding: 0; }
@@ -420,7 +428,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
     <div id="meterOut" class="readout"><b>4/4</b><span>TIME</span></div>
     <div class="spacer"></div>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
-      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M7 9l5-5 5 5M5 19.5h14"/></svg>
     </button>
     <button id="lookBtn" class="cap" type="button" aria-label="Look" title="Look">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
@@ -449,6 +457,15 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
       <button class="cap" type="button" id="testOpen" aria-label="New track, testing every odd card" title="Test the odd cards">
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>
       </button>
+    </div>
+  </div>
+</div>
+<div class="sheet" id="export" role="dialog" aria-label="Export">
+  <div class="panel">
+    <div class="row">
+      <button class="cap what" type="button" data-what="mix" aria-label="Export the master"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4"/></svg><small>Master</small></button>
+      <button class="cap what" type="button" data-what="stems" aria-label="Export the stems"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><small>Stems</small></button>
+      <button class="cap what" type="button" data-what="both" aria-label="Export the master and the stems"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h1M6 5v4M9 3v8M12 5v4M15 6v2M4 15h16M4 20h16"/></svg><small>Both</small></button>
     </div>
   </div>
 </div>

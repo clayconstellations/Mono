@@ -605,11 +605,10 @@ test('the voice: typed words, a syllable on each chosen step, in the sections th
     if (!sc.voice) assert.strictEqual(mine.length, 0);
     else {
       // five steps a bar and four syllables: the phrase once a bar, starting on the bar line, in one bar of every so many
-      const every = sc.voice.every || 1;
-      assert.ok([1, 2, 4].includes(every) && every <= sc.bars && (every === 1 || (sc.voice.at >= 0 && sc.voice.at < every)));
-      assert.strictEqual(mine.length, sc.bars / every * 4);
+      assert.strictEqual(sc.voice, true);
+      assert.strictEqual(mine.length, sc.bars * 4);
       mine.forEach((e, k) => assert.strictEqual(e.syl.phones.join(' '), ['DH IH S', 'IH Z', 'AE', 'S IH D'][k % 4], 'the phrase keeps to the bar'));
-      for (let k = 0; k < mine.length; k += 4) { const bar = Math.round((mine[k].t - t0) / (16 * step)); assert.ok(Math.abs(mine[k].t - t0 - bar * 16 * step) < 1e-6 && bar % every === (sc.voice.at || 0), 'on a bar line, in its turn'); }
+      for (let k = 0; k < mine.length; k += 4) { const bar = Math.round((mine[k].t - t0) / (16 * step)); assert.ok(Math.abs(mine[k].t - t0 - bar * 16 * step) < 1e-6, 'on a bar line'); }
       assert.strictEqual(mine[0].pos, 0); assert.strictEqual(mine[3].pos, 1, 'where each syllable is in the phrase');
       for (const e of mine) { assert.strictEqual(e.midi, c.degreeMidi(s.key, s.scale, 10, c.BASS_BASE)); assert.strictEqual(e.speak, 0.8); assert.ok(e.dur > 0 && e.dur <= 4 * step); assert.ok(Number.isFinite(e.midi)); }
     }
@@ -784,9 +783,15 @@ test('round 11: the Human knob, the intro may start on a lower filter, the phras
   const vo = c.planSong(s, { sections: [{ bars: 4, beat: 'a', line: null, voice: true }] }).events.filter((e) => e.track === 'voice'), bar = 16 * 15 / s.tempo;
   assert.strictEqual(vo.length, 12); assert.ok(vo.every((e) => e.fx.human === 0.5));
   assert.ok(Math.abs(vo[6].t - 2 * bar) < 1e-6 && vo[6].pos === 0 && vo[5].pos === 1, 'the phrase starts again with the third bar');
-  // one turn in two
-  const half = c.planSong(s, { sections: [{ bars: 4, beat: 'a', line: null, voice: { every: 2, at: 1 } }] }).events.filter((e) => e.track === 'voice');
-  assert.strictEqual(half.length, 6); assert.ok(half.every((e) => e.t >= 2 * bar - 1e-6));
+  // the player's bar placement: which turns of the phrase, in every four, are spoken
+  assert.deepStrictEqual(c.voiceTurns(s.voice), [true, true, true, true]); assert.deepStrictEqual(c.voiceTurns({ bars: [false, false, false, false] }), [true, true, true, true]);
+  s.voice.bars = [false, true, false, false];
+  const some = c.planSong(s, { sections: [{ bars: 8, beat: 'a', line: null, voice: true }] }).events.filter((e) => e.track === 'voice');
+  assert.strictEqual(some.length, 6); assert.ok(some.every((e) => e.t >= 2 * bar - 1e-6 && e.t < 4 * bar));
+  s.voice.bars = [false, false, false, true]; // the fourth turn starts at bar 7: only a sixteen-bar section reaches it
+  for (let seed = 1; seed < 40; seed++) { const arr = c.arrange(s, seed), on = arr.filter((sc) => sc.voice); assert.ok(on.length > 0); s.arr = arr; assert.ok(c.planSong(s).events.some((e) => e.track === 'voice') || on.every((sc) => sc.bars < 8), 'seed ' + seed); }
+  s.voice.bars = [true, true, true, true];
+  const vc = c.openTask(Object.assign(c.clone(s), { done: true }), 'voice', {}); assert.strictEqual(vc.given.bars.length, 4); assert.strictEqual(vc.idea.bars.length, 4); assert.ok(vc.idea.bars.some(Boolean));
   s.voice.steps = Array.from({ length: 16 }, (x, i) => i % 2 === 0); assert.strictEqual(c.voiceBars(s), 1);
   s.voice.human = 0; s.voice.free = true; assert.strictEqual(c.voiceBars(s), 1);
   // the intro: a lower filter more often than not, whatever its drums

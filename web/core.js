@@ -218,7 +218,7 @@ const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasB
    turns the buzz into a whisper; `crush` cuts the bits; `ring` is a ring
    modulator. With no step chosen the syllables fall on the beats. */
 const VOICE_KNOBS = ['pitch', 'speak', 'human', 'decay', 'size', 'breath', 'crush', 'ring'];
-const defaultWords = () => ({ text: '', steps: Array(16).fill(false), free: false, pitch: 14, speak: 0.6, human: 0.5, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
+const defaultWords = () => ({ text: '', steps: Array(16).fill(false), bars: [true, true, true, true], free: false, pitch: 14, speak: 0.6, human: 0.5, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
 const VOX_WEAK = ['a', 'an', 'the', 'of', 'to', 'in', 'is', 'it', 'and', 'or', 'on', 'at', 'for', 'as', 'be', 'by'];
 const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9'? ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const SYL_CACHE = new Map();
@@ -235,6 +235,8 @@ function voiceSyls(text) {
 const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => (voice && voice.free ? i === 0 : i % 4 === 0)));
 const voiceAsks = (voice) => /\?\s*$/.test(cleanWords(voice && voice.text));
 const hasVoice = (song) => !!song.voice && voiceSyls(song.voice.text).length > 0;
+/* which turns of the phrase are spoken, in every four: the player's choice (none chosen: all of them) */
+const voiceTurns = (voice) => { const b = voice && Array.isArray(voice.bars) ? [0, 1, 2, 3].map((k) => !!voice.bars[k]) : []; return b.some(Boolean) ? b : [true, true, true, true]; };
 /* how many bars the phrase takes: it starts again on a bar line, every one,
    two or four bars (longer only if the words need it), never drifting
    against the beat. Spoken freely, every bar starts it afresh. */
@@ -589,13 +591,13 @@ task({
   id: 'voice', name: 'Voice', cat: 'rhythm', track: 'voice', ready: (song) => hasVoice(song),
   gen(song, card, rng) {
     const vo = Object.assign(defaultWords(), song.voice), r = (a, b) => Math.round((a + rng() * (b - a)) * 100) / 100;
-    card.given = { steps: voiceSteps(vo).slice(), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
-    card.idea = { steps: genVoiceSteps(rng), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), human: chance(rng, 0.25) ? 0 : r(0.2, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
+    card.given = { steps: voiceSteps(vo).slice(), bars: voiceTurns(vo), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
+    card.idea = { steps: genVoiceSteps(rng), bars: pick(rng, [[1, 1, 1, 1], [1, 1, 1, 1], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 0, 1], [1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1]]).map(Boolean), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), human: chance(rng, 0.25) ? 0 : r(0.2, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
     if (card.idea.free) card.idea.steps = card.idea.steps.map((x, i) => i === 0 || (i === 8 && chance(rng, 0.5)));
   },
   commit(song, card, res) {
     const d = res.draft || card.given, vo = song.voice;
-    vo.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); vo.free = !!d.free; vo.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1);
+    vo.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); vo.bars = voiceTurns(d); vo.free = !!d.free; vo.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1);
     for (const k of VOICE_KNOBS) if (k !== 'pitch') vo[k] = clamp(d[k] == null ? defaultWords()[k] : +d[k] || 0, 0, 1);
   },
 });
@@ -936,12 +938,10 @@ function arrange(song, seed) {
     const want = { intro: 0.15, groove: 0.35, lift: 0.5, break: 0.6, peak: 0.6, outro: 0.2 };
     for (const sc of S) if (chance(rng, want[sc.role])) sc.voice = true;
     if (!S.some((sc) => sc.voice)) S[4].voice = true;
-    // and it need not speak all the way through: one turn of the phrase in every two or four
-    const P = voiceBars(song);
-    for (const sc of S) if (sc.voice) {
-      const every = weighted(rng, [1, 2, 4], [3, 4, 3].map((w, k) => ([1, 2, 4][k] * P <= sc.bars ? w : 0)));
-      if (every > 1) sc.voice = { every, at: chance(rng, 0.5) ? every - 1 : rint(rng, 0, every - 1) };
-    }
+    // which turns of the phrase are spoken is the player's (voice.bars): a section it would leave silent does not get the voice
+    const P = voiceBars(song), turns = voiceTurns(song.voice), speaks = (sc) => turns.some((on, k) => on && k * P < sc.bars);
+    for (const sc of S) if (sc.voice && !speaks(sc)) delete sc.voice;
+    if (!S.some((sc) => sc.voice)) (S.find((sc) => sc.role === 'peak' && speaks(sc)) || S.slice().sort((a, b) => b.bars - a.bars)[0]).voice = true;
   }
   // ---- variations on the loops themselves, section by section
   const twoBeats = hasBeat(song, 'a') && hasBeat(song, 'b');
@@ -1022,7 +1022,7 @@ function sceneFor(song, card, listen) {
   if (!card || listen) return sc;
   if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
-  if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = Math.max(sc.bars, voiceBars(song)); } // room for the whole phrase
+  if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = 4 * voiceBars(song); } // four turns of the phrase, to hear which are spoken
   // a card for one bar of a beat loops that bar alone
   if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
   if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
@@ -1114,8 +1114,8 @@ function planSong(song, opts = {}) {
       const say = (k) => { const y = syls[k], one = y.wordStart && (k + 1 >= syls.length || syls[k + 1].wordStart); return { syl: y, stress: !!y.wordStart && !(one && VOX_WEAK.includes(y.text.toLowerCase())), pos: syls.length > 1 ? k / (syls.length - 1) : 1, ask: asks && k === syls.length - 1 }; };
       // the phrase keeps to the bars: it starts again every `P` bars, says itself as often as it
       // wholly fits, and is then quiet. `every`: it speaks only one of every so many of those turns.
-      const P = voiceBars(song), ev = sc.voice && sc.voice.every > 1 ? sc.voice : null;
-      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS] && !(ev && Math.floor(i / (P * BS)) % ev.every !== (ev.at || 0))) ons.push(i);
+      const P = voiceBars(song), turns = voiceTurns(vo);
+      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS] && turns[Math.floor(i / (P * BS)) % 4]) ons.push(i);
       const perBar = steps.slice(0, BS).filter(Boolean).length, slots = P * perBar, fits = Math.max(1, Math.floor(slots / syls.length)) * syls.length;
       ons.forEach((i, q) => {
         const until = q + 1 < ons.length ? at(ons[q + 1]) : t0 + n * dur;
@@ -1601,6 +1601,6 @@ if (typeof module !== "undefined") module.exports = {
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
-  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, voiceBars, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
+  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, voiceBars, voiceTurns, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
   arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

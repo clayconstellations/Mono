@@ -59,16 +59,16 @@ button { font-family: inherit; }
 .cap {
   position: relative; border: 1.5px solid var(--edge); border-radius: 10px;
   background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo));
-  color: var(--ink); cursor: pointer; box-shadow: 3px 4px 0 var(--shadow);
+  color: var(--ink); cursor: pointer; box-shadow: 0.38px 0.5px 0 var(--shadow), 0.75px 1px 0 var(--shadow), 1.12px 1.5px 0 var(--shadow), 1.5px 2px 0 var(--shadow), 1.88px 2.5px 0 var(--shadow), 2.25px 3px 0 var(--shadow), 2.62px 3.5px 0 var(--shadow), 3px 4px 0 var(--shadow);
   transition: transform .07s, box-shadow .07s, background-color .12s;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
-.cap:active, .cap.pressed { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.cap:active, .cap.pressed { transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); }
 .cap:focus-visible { outline: 2px solid var(--hold); outline-offset: 3px; }
 .cap.lit, .cap[aria-pressed="true"] {
   background: var(--hold); color: var(--on-ink); border-color: transparent;
-  transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
+  transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow), 0 0 14px -2px var(--hold);
 }
 .cap:disabled { opacity: .35; cursor: default; }
 
@@ -79,7 +79,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 #play.lit .ic-stop { display: block; }
 .readout {
   flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; width: 52px; height: 38px; border-radius: 10px;
-  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); border: 1.5px solid var(--edge); box-shadow: 3px 4px 0 var(--shadow); user-select: none;
+  background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); border: 1.5px solid var(--edge); box-shadow: 0.38px 0.5px 0 var(--shadow), 0.75px 1px 0 var(--shadow), 1.12px 1.5px 0 var(--shadow), 1.5px 2px 0 var(--shadow), 1.88px 2.5px 0 var(--shadow), 2.25px 3px 0 var(--shadow), 2.62px 3.5px 0 var(--shadow), 3px 4px 0 var(--shadow); user-select: none;
 }
 .readout b { font: 700 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .readout span { font: 600 8px/1 var(--font-ui); letter-spacing: .16em; color: var(--muted); }
@@ -92,7 +92,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .card {
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0;
   background: var(--face); border: 1.5px solid var(--edge); border-radius: 18px;
-  box-shadow: 5px 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
+  box-shadow: 0.42px 0.5px 0 var(--shadow), 0.83px 1px 0 var(--shadow), 1.25px 1.5px 0 var(--shadow), 1.67px 2px 0 var(--shadow), 2.08px 2.5px 0 var(--shadow), 2.5px 3px 0 var(--shadow), 2.92px 3.5px 0 var(--shadow), 3.33px 4px 0 var(--shadow), 3.75px 4.5px 0 var(--shadow), 4.17px 5px 0 var(--shadow), 4.58px 5.5px 0 var(--shadow), 5px 6px 0 var(--shadow), 0 14px 30px -18px rgba(0,0,0,.5);
   padding: 14px 14px 12px; transform-origin: 50% 60%; backface-visibility: hidden; overflow: hidden;
 }
 .card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--cc, var(--edge)); }
@@ -149,7 +149,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knob-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .knob-dial .trk { fill: none; stroke: var(--track); stroke-width: 4; stroke-linecap: round; }
 .knob-dial .val { fill: none; stroke: var(--accent, var(--ink)); stroke-width: 4; stroke-linecap: round; }
-.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 2px 3px 0 var(--shadow); }
+.knob-cap { position: absolute; inset: 18%; border-radius: 50%; border: 1.5px solid var(--edge); background: linear-gradient(180deg, var(--cap-hi), var(--cap-lo)); box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 .knob-ptr { position: absolute; inset: 0; transform: rotate(var(--rot)); }
 .knob-ptr::after { content: ''; position: absolute; top: 10%; left: 50%; width: 2.5px; height: 30%; background: var(--ink); border-radius: 2px; transform: translateX(-50%); }
 .knob-value { font: 500 10.5px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
@@ -173,11 +173,11 @@ header .cap { width: 42px; height: 38px; flex: none; }
 @keyframes caret { to { opacity: 0; } }
 .kb { display: grid; gap: clamp(4px, .9vh, 7px); width: 100%; max-width: 400px; padding-right: 3px; }
 .kbrow { display: flex; gap: 4px; justify-content: center; }
-.cap.kbk { flex: 1 1 0; min-width: 0; max-width: 38px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 2px 3px 0 var(--shadow); font: 700 15px/1 var(--font-ui); text-transform: uppercase; touch-action: none; }
-.cap.kbk.back { flex: 1.5 1 0; max-width: 58px; margin-left: 4px; }
-.cap.kbk.space { flex: 6 1 0; max-width: 220px; }
+.cap.kbk { flex: none; min-width: 0; width: calc((100% - 36px) / 10); height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); font: 700 15px/1 var(--font-ui); text-transform: uppercase; touch-action: none; }
+
+.cap.kbk.space { width: calc((100% - 36px) / 10 * 5 + 16px); }
 .keys.altfoot { margin-top: clamp(2px, 1vh, 12px); }
-.kbrow > .cap:not(.kbk) { flex: none; width: 40px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; margin-left: 8px; box-shadow: 2px 3px 0 var(--shadow); }
+.kbrow > .cap:not(.kbk) { flex: none; width: calc((100% - 36px) / 10); height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 .tool:has(.kb) .seq.short .sliders { height: clamp(70px, 40vh - 190px, 200px); }
 .faders { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 400px; --accent: var(--cc); }
 .fader { display: grid; justify-items: center; gap: 6px; }
@@ -236,14 +236,14 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .pong u { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 2px; background: var(--cc); opacity: .7; }
 /* the phone as two knobs: across is the cutoff, up is the resonance */
 .xy { position: relative; width: min(100%, 300px, 38vh); aspect-ratio: 1; border-radius: 16px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)); background-size: 1px 100%, 100% 1px; background-position: center; background-repeat: no-repeat; }
-.xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 2px 3px 0 var(--shadow); }
+.xy i { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; background: var(--hold); border: 2px solid var(--on-ink); box-shadow: 0.33px 0.5px 0 var(--shadow), 0.67px 1px 0 var(--shadow), 1px 1.5px 0 var(--shadow), 1.33px 2px 0 var(--shadow), 1.67px 2.5px 0 var(--shadow), 2px 3px 0 var(--shadow); }
 /* the last card: play */
 .card.finale .tool { display: grid; align-content: center; justify-items: center; gap: 22px; }
 .card h2.long { font-size: clamp(15px, 4.1vw, 17px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
 .card h2.xlong { font-size: clamp(12.5px, 3.3vw, 14px); line-height: 1.15; min-height: calc(2.36 * clamp(19px, 5.6vw, 23px)); }
 .card.finale h2 { justify-content: center; text-align: center; margin-left: 4px; }
-.cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 5px 7px 0 var(--shadow); }
-.cap.bigplay:active { box-shadow: 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
+.cap.bigplay { width: 150px; height: 150px; border-radius: 50%; background: var(--hold); color: var(--on-ink); border-color: transparent; box-shadow: 0.36px 0.5px 0 var(--shadow), 0.71px 1px 0 var(--shadow), 1.07px 1.5px 0 var(--shadow), 1.43px 2px 0 var(--shadow), 1.79px 2.5px 0 var(--shadow), 2.14px 3px 0 var(--shadow), 2.5px 3.5px 0 var(--shadow), 2.86px 4px 0 var(--shadow), 3.21px 4.5px 0 var(--shadow), 3.57px 5px 0 var(--shadow), 3.93px 5.5px 0 var(--shadow), 4.29px 6px 0 var(--shadow), 4.64px 6.5px 0 var(--shadow), 5px 7px 0 var(--shadow); }
+.cap.bigplay:active { box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); transform: translate(4px, 6px); }
 .finalname { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); min-height: 1em; }
 /* a picture to draw: sixteen columns, twelve rows */
 .picture { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; width: 100%; height: min(300px, 40vh); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
@@ -261,6 +261,14 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .seq.veiled > *, .seq.veiled .sliders > * { visibility: hidden; }
 .seq.veiled .sliders { visibility: visible; cursor: pointer; background: var(--well); border-radius: 8px; overflow: hidden; }
 .seq.veiled .sliders canvas.slosh { visibility: visible; }
+.seq.veiled.drain .sliders > * { visibility: visible; animation: fadein .3s ease-out both; }
+.seq.veiled.drain .sliders canvas.slosh { animation: none; }
+@keyframes fadein { from { opacity: 0; } }
+.turns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+.cap.turn { height: clamp(22px, 3.6vh, 30px); border-radius: 5px; color: var(--muted); font: 700 11px/1 var(--font-mono); }
+.cap.turn.lit { color: var(--on-ink); }
+.sheet .cap.what { width: 76px; height: 70px; display: grid; gap: 4px; align-content: center; justify-items: center; }
+.sheet .cap.what small { font: 700 9.5px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; }
 @keyframes comeup { from { opacity: 0; transform: translateY(10px); } }
 .seq.reveal .gates { animation: comeup .45s ease-out both; }
 .seq.reveal .gates + .gates { animation-delay: .08s; }
@@ -271,7 +279,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .gates.bits i.on { background: var(--hold); color: var(--on-ink); border-color: transparent; }
 .rootline { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--cc) 55%, transparent); pointer-events: none; }
 .gates { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
-.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 1px 2px 0 var(--shadow); color: var(--muted); }
+.cap.gate { height: 34px; min-width: 0; padding: 0; border-radius: 5px; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); color: var(--muted); }
 .cap.gate.lit { color: var(--on-ink); }
 .gate.none { height: 34px; }
 .gates.say .cap.gate { height: 96px; overflow: hidden; }
@@ -281,7 +289,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .knobgrid.acid { --kd: clamp(64px, 19vw, 84px); max-width: 360px; gap: 16px 4px; }
 .mono.big { font: 600 26px/1 var(--font-mono); }
 .dragnum { cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
-.dragnum.active, .cap.dragnum.active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.dragnum.active, .cap.dragnum.active { transform: translate(2px, 3px); box-shadow: 0.5px 0.5px 0 var(--shadow), 1px 1px 0 var(--shadow); }
 .opt.dragnum small { letter-spacing: .14em; }
 /* after the cards: the map of every part */
 .card.map h2 { margin-left: 4px; justify-content: center; text-align: center; }
@@ -363,7 +371,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .vol:focus-visible { box-shadow: 0 0 0 2px var(--hold); }
 .arrsec s.hd { position: absolute; left: 0; top: 0; height: 3px; background: var(--c-rhythm); opacity: .5; border-radius: 6px 0 0 0; text-decoration: none; }
 .arrsec i.mt { opacity: .45; }
-.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 1px 2px 0 var(--shadow); }
+.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); }
 .secs { display: flex; gap: 6px; height: 40px; }
 .sec {
   flex: 0 1 64px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: var(--well); padding: 4px 5px;
@@ -388,7 +396,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 /* ---------- sheet (new song, theme) ---------- */
 .sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.45); z-index: 50; }
 .sheet.open { display: grid; }
-.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 5px 6px 0 var(--shadow); min-width: 260px; }
+.sheet .panel { background: var(--panel); border: 1.5px solid var(--edge); border-radius: 18px; padding: 18px; display: grid; gap: 14px; justify-items: center; box-shadow: 0.42px 0.5px 0 var(--shadow), 0.83px 1px 0 var(--shadow), 1.25px 1.5px 0 var(--shadow), 1.67px 2px 0 var(--shadow), 2.08px 2.5px 0 var(--shadow), 2.5px 3px 0 var(--shadow), 2.92px 3.5px 0 var(--shadow), 3.33px 4px 0 var(--shadow), 3.75px 4.5px 0 var(--shadow), 4.17px 5px 0 var(--shadow), 4.58px 5.5px 0 var(--shadow), 5px 6px 0 var(--shadow); min-width: 260px; }
 .sheet .row { display: flex; gap: 12px; }
 .sheet .cap { width: 64px; height: 56px; }
 .sheet .cap.sw { width: 46px; height: 46px; padding: 0; }
@@ -413,7 +421,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
     <div id="meterOut" class="readout"><b>4/4</b><span>TIME</span></div>
     <div class="spacer"></div>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
-      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M7 9l5-5 5 5M5 19.5h14"/></svg>
     </button>
     <button id="lookBtn" class="cap" type="button" aria-label="Look" title="Look">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
@@ -442,6 +450,15 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
       <button class="cap" type="button" id="testOpen" aria-label="New track, testing every odd card" title="Test the odd cards">
         <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></svg>
       </button>
+    </div>
+  </div>
+</div>
+<div class="sheet" id="export" role="dialog" aria-label="Export">
+  <div class="panel">
+    <div class="row">
+      <button class="cap what" type="button" data-what="mix" aria-label="Export the master"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4"/></svg><small>Master</small></button>
+      <button class="cap what" type="button" data-what="stems" aria-label="Export the stems"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><small>Stems</small></button>
+      <button class="cap what" type="button" data-what="both" aria-label="Export the master and the stems"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h1M6 5v4M9 3v8M12 5v4M15 6v2M4 15h16M4 20h16"/></svg><small>Both</small></button>
     </div>
   </div>
 </div>
@@ -688,7 +705,7 @@ const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasB
    turns the buzz into a whisper; `crush` cuts the bits; `ring` is a ring
    modulator. With no step chosen the syllables fall on the beats. */
 const VOICE_KNOBS = ['pitch', 'speak', 'human', 'decay', 'size', 'breath', 'crush', 'ring'];
-const defaultWords = () => ({ text: '', steps: Array(16).fill(false), free: false, pitch: 14, speak: 0.6, human: 0.5, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
+const defaultWords = () => ({ text: '', steps: Array(16).fill(false), bars: [true, true, true, true], free: false, pitch: 14, speak: 0.6, human: 0.5, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
 const VOX_WEAK = ['a', 'an', 'the', 'of', 'to', 'in', 'is', 'it', 'and', 'or', 'on', 'at', 'for', 'as', 'be', 'by'];
 const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9'? ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const SYL_CACHE = new Map();
@@ -705,6 +722,8 @@ function voiceSyls(text) {
 const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => (voice && voice.free ? i === 0 : i % 4 === 0)));
 const voiceAsks = (voice) => /\?\s*$/.test(cleanWords(voice && voice.text));
 const hasVoice = (song) => !!song.voice && voiceSyls(song.voice.text).length > 0;
+/* which turns of the phrase are spoken, in every four: the player's choice (none chosen: all of them) */
+const voiceTurns = (voice) => { const b = voice && Array.isArray(voice.bars) ? [0, 1, 2, 3].map((k) => !!voice.bars[k]) : []; return b.some(Boolean) ? b : [true, true, true, true]; };
 /* how many bars the phrase takes: it starts again on a bar line, every one,
    two or four bars (longer only if the words need it), never drifting
    against the beat. Spoken freely, every bar starts it afresh. */
@@ -1059,13 +1078,13 @@ task({
   id: 'voice', name: 'Voice', cat: 'rhythm', track: 'voice', ready: (song) => hasVoice(song),
   gen(song, card, rng) {
     const vo = Object.assign(defaultWords(), song.voice), r = (a, b) => Math.round((a + rng() * (b - a)) * 100) / 100;
-    card.given = { steps: voiceSteps(vo).slice(), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
-    card.idea = { steps: genVoiceSteps(rng), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), human: chance(rng, 0.25) ? 0 : r(0.2, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
+    card.given = { steps: voiceSteps(vo).slice(), bars: voiceTurns(vo), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
+    card.idea = { steps: genVoiceSteps(rng), bars: pick(rng, [[1, 1, 1, 1], [1, 1, 1, 1], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 0, 1], [1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1]]).map(Boolean), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), human: chance(rng, 0.25) ? 0 : r(0.2, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
     if (card.idea.free) card.idea.steps = card.idea.steps.map((x, i) => i === 0 || (i === 8 && chance(rng, 0.5)));
   },
   commit(song, card, res) {
     const d = res.draft || card.given, vo = song.voice;
-    vo.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); vo.free = !!d.free; vo.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1);
+    vo.steps = Array.from({ length: 16 }, (x, i) => !!d.steps[i]); vo.bars = voiceTurns(d); vo.free = !!d.free; vo.pitch = clamp(Math.round(d.pitch), 0, BASS_DEGREES - 1);
     for (const k of VOICE_KNOBS) if (k !== 'pitch') vo[k] = clamp(d[k] == null ? defaultWords()[k] : +d[k] || 0, 0, 1);
   },
 });
@@ -1406,12 +1425,10 @@ function arrange(song, seed) {
     const want = { intro: 0.15, groove: 0.35, lift: 0.5, break: 0.6, peak: 0.6, outro: 0.2 };
     for (const sc of S) if (chance(rng, want[sc.role])) sc.voice = true;
     if (!S.some((sc) => sc.voice)) S[4].voice = true;
-    // and it need not speak all the way through: one turn of the phrase in every two or four
-    const P = voiceBars(song);
-    for (const sc of S) if (sc.voice) {
-      const every = weighted(rng, [1, 2, 4], [3, 4, 3].map((w, k) => ([1, 2, 4][k] * P <= sc.bars ? w : 0)));
-      if (every > 1) sc.voice = { every, at: chance(rng, 0.5) ? every - 1 : rint(rng, 0, every - 1) };
-    }
+    // which turns of the phrase are spoken is the player's (voice.bars): a section it would leave silent does not get the voice
+    const P = voiceBars(song), turns = voiceTurns(song.voice), speaks = (sc) => turns.some((on, k) => on && k * P < sc.bars);
+    for (const sc of S) if (sc.voice && !speaks(sc)) delete sc.voice;
+    if (!S.some((sc) => sc.voice)) (S.find((sc) => sc.role === 'peak' && speaks(sc)) || S.slice().sort((a, b) => b.bars - a.bars)[0]).voice = true;
   }
   // ---- variations on the loops themselves, section by section
   const twoBeats = hasBeat(song, 'a') && hasBeat(song, 'b');
@@ -1492,7 +1509,7 @@ function sceneFor(song, card, listen) {
   if (!card || listen) return sc;
   if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
-  if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = Math.max(sc.bars, voiceBars(song)); } // room for the whole phrase
+  if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = 4 * voiceBars(song); } // four turns of the phrase, to hear which are spoken
   // a card for one bar of a beat loops that bar alone
   if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
   if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
@@ -1584,8 +1601,8 @@ function planSong(song, opts = {}) {
       const say = (k) => { const y = syls[k], one = y.wordStart && (k + 1 >= syls.length || syls[k + 1].wordStart); return { syl: y, stress: !!y.wordStart && !(one && VOX_WEAK.includes(y.text.toLowerCase())), pos: syls.length > 1 ? k / (syls.length - 1) : 1, ask: asks && k === syls.length - 1 }; };
       // the phrase keeps to the bars: it starts again every `P` bars, says itself as often as it
       // wholly fits, and is then quiet. `every`: it speaks only one of every so many of those turns.
-      const P = voiceBars(song), ev = sc.voice && sc.voice.every > 1 ? sc.voice : null;
-      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS] && !(ev && Math.floor(i / (P * BS)) % ev.every !== (ev.at || 0))) ons.push(i);
+      const P = voiceBars(song), turns = voiceTurns(vo);
+      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS] && turns[Math.floor(i / (P * BS)) % 4]) ons.push(i);
       const perBar = steps.slice(0, BS).filter(Boolean).length, slots = P * perBar, fits = Math.max(1, Math.floor(slots / syls.length)) * syls.length;
       ons.forEach((i, q) => {
         const until = q + 1 < ons.length ? at(ons[q + 1]) : t0 + n * dur;
@@ -2469,7 +2486,7 @@ function voxSyllables(text) {
       row.appendChild(b);
     };
     const row = (chars, more) => { const r = h('div', 'kbrow'); for (const ch of chars) key(r, ch, ch); if (more) more(r); kb.appendChild(r); return r; };
-    if (kind === '123') row('1234567890', (r) => key(r, BACK_ICON, 'back', 'back'));
+    if (kind === '123') { row('1234567890'); row('', (r) => key(r, BACK_ICON, 'back', 'back')); }
     else {
       if (o.digits) row('1234567890');
       row('qwertyuiop'); row('asdfghjkl');
@@ -2505,20 +2522,23 @@ function voxSyllables(text) {
       // the surface: the tank rocking, a few standing waves, a ripple running across
       const surf = (x, t) => clamp(0.5 + 0.3 * Math.sin(t * 1.5 + ph[0]) * (x - 0.5) * 2 * Math.cos(t * 0.37 + ph[4]) + 0.15 * Math.cos(Math.PI * x) * Math.sin(t * 2.3 + ph[1]) + 0.11 * Math.cos(2 * Math.PI * x) * Math.sin(t * 3.4 + ph[2]) + 0.07 * Math.sin(5 * Math.PI * x - t * 4.6 + ph[3]) + 0.04 * Math.sin(9 * Math.PI * x + t * 6.1), 0.04, 0.97);
       let frozen = null, at = 0;
+      const drainAt = Array.from({ length: 16 }, () => r());
       const paint = () => {
         if (!cv.isConnected || rev !== toolRev) return;
         const b = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.round(b.width * dpr), H = Math.round(b.height * dpr);
         if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, k = frozen ? clamp((now - at) / 2200, 0, 1) : 0, e = k * k * (3 - 2 * k);
+        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, el = frozen ? now - at : 0, k = clamp(el / 1500, 0, 1), k1 = clamp(el / 380, 0, 1), e = k1 * k1 * (3 - 2 * k1);
         g.clearRect(0, 0, W, H);
         const top = (px) => {
           const x = px / W, y = surf(x, t);
           if (!frozen) return y;
           const i = Math.min(BS - 1, Math.floor(x * BS)), c = card.draft[i];
-          return y + ((isHit(c) ? (c.n.s + 0.5) / BASS_DEGREES : 0) - y) * e;
+          // first the surface squares off into the steps; then it drains, each step's column sinking in its own time, and the sliders are left standing
+          const lvl = y + ((isHit(c) ? (c.n.s + 0.5) / BASS_DEGREES : 0) - y) * e, w = clamp((el - 260 - drainAt[i] * 420) / 780, 0, 1);
+          return lvl * (1 - w * w * (3 - 2 * w));
         };
         const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, '#C8FF3D'); fill.addColorStop(1, '#3FA80E');
-        g.fillStyle = fill; g.globalAlpha = 1 - 0.25 * e;
+        g.fillStyle = fill; g.globalAlpha = 1 - 0.35 * clamp((el - 260) / 1100, 0, 1);
         g.beginPath(); g.moveTo(0, H);
         for (let px = 0; px <= W; px += 2) g.lineTo(px, H - top(Math.min(px, W - 1)) * H);
         g.lineTo(W, H); g.closePath(); g.fill();
@@ -2533,6 +2553,8 @@ function voxSyllables(text) {
         frozen = { t: performance.now() - t00 }; at = performance.now();
         st.h = Array.from({ length: 16 }, (x, i) => Math.round(surf((i % BS + 0.5) / BS, frozen.t / 1000) * 1000) / 1000);
         altMade(card); changed(true);
+        // the sliders are there under the liquid from now on, set to what was grabbed
+        const seq = root.querySelector('.seq'); if (seq) { seq.querySelectorAll('.scol').forEach((col, i) => paintCol(col, card.draft[i])); seq.classList.add('drain'); }
       };
       root.addEventListener('pointerdown', grab);
       requestAnimationFrame(paint);
@@ -2627,10 +2649,13 @@ function voxSyllables(text) {
       if (!Array.isArray(st.rows)) { st.rows = Array(16).fill(null); st.acc = Array(16).fill(false); }
       for (let j = 0; j < BS; j++) { const lane = h('s'); lane.dataset.step = j; lane.style.left = (j / BS * 100) + '%'; lane.style.width = (100 / BS) + '%'; field.appendChild(lane); const d = h('u'); field.appendChild(d); dots.push(d); }
       field.appendChild(bat); field.appendChild(ball); root.appendChild(field); altFoot(root, card);
-      let batY = TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1, serve = -0.45;
+      let batY = TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1, serve = -0.45, marks = [];
+      const pr = rngFrom((card.seed ^ 0x9e37) >>> 0);
+      // a crossing writes three to five notes, evenly spread, falling where it can on steps not yet written
+      const plan = () => { let best = []; for (let t = 0; t < 3; t++) { const n = rint(pr, 3, 5), gap = BS / n, off = pr() * gap, cols = [...new Set(Array.from({ length: n }, (x, k) => clamp(Math.round(off + k * gap), 0, BS - 1)))]; if (!best.length || cols.filter((c) => st.rows[c] == null).length > best.filter((c) => st.rows[c] == null).length) best = cols; } marks = best; };
       const place = (el, c, row) => { el.style.left = ((c + 0.5) / BS * 100) + '%'; el.style.bottom = (row / TOP * 100) + '%'; };
       const trail = () => dots.forEach((d, j) => { const r = st.rows[j]; d.style.display = r == null ? 'none' : ''; d.classList.toggle('acc', !!st.acc[j]); if (r != null) place(d, j, clamp(r, 0, TOP)); });
-      const mark = (bounced) => { st.rows[col] = Math.round(y); st.acc[col] = !!bounced; altMade(card); trail(); changed(false); };
+      const mark = (bounced) => { if (!marks.includes(col)) return; st.rows[col] = Math.round(y); st.acc[col] = !!bounced; altMade(card); trail(); changed(false); };
       const steer = (v) => { v = clamp(v, -1.5, 1.5); return Math.abs(v) < 0.12 ? (v < 0 ? -0.12 : 0.12) : v; };
       const draw = () => { bat.style.bottom = (batY / TOP * 100) + '%'; ball.style.display = serving && st.rows.some((r) => r != null) ? 'none' : ''; place(ball, serving ? 0 : col, serving ? batY : y); };
       const step = () => {
@@ -2641,15 +2666,15 @@ function voxSyllables(text) {
           if (y < 0) { y = -y; vy = -vy; b = true; } else if (y > TOP) { y = 2 * TOP - y; vy = -vy; b = true; }
           if (col <= 0 && dir < 0) {
             // back at the bat: returned, it goes round again, writing over what it wrote; missed, the line stays as it is
-            if (Math.abs(y - batY) <= 3.2) { col = 0; dir = 1; vy = steer(vy * 0.7 + (y - batY) * 0.3); mark(b); } else { serving = true; changed(true); }
-          } else { mark(b); if (col >= BS - 1) dir = -1; }
+            if (Math.abs(y - batY) <= 3.2) { col = 0; dir = 1; vy = steer(vy * 0.7 + (y - batY) * 0.3); plan(); mark(b); } else { serving = true; changed(true); }
+          } else { mark(b); if (col >= BS - 1) { dir = -1; plan(); } }
         }
         draw();
       };
-      const timer = setInterval(step, 105);
+      const timer = setInterval(step, 62);
       let id = null;
       const aim = (e) => { const r = field.getBoundingClientRect(); batY = clamp((1 - (e.clientY - r.top) / r.height) * TOP, 0, TOP); draw(); };
-      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) { serving = false; col = 0; y = batY; dir = 1; serve = -serve; vy = serve; mark(false); draw(); } });
+      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) { serving = false; col = 0; y = batY; dir = 1; serve = -serve; vy = serve; plan(); mark(false); draw(); } });
       field.addEventListener('pointermove', (e) => { if (e.pointerId === id) aim(e); });
       const end = (e) => { if (e.pointerId === id) id = null; };
       field.addEventListener('pointerup', end); field.addEventListener('pointercancel', end);
@@ -2698,7 +2723,11 @@ function voxSyllables(text) {
         let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); const k = d.steps[i] ? q++ : -1; b.firstChild.textContent = k >= 0 && syls.length ? (d.free ? syls.map((y) => y.text).join(' ') : k < fits ? syls[k % syls.length].text : '') : ''; });
       };
       for (let i = 0; i < barSteps(song); i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1), disabled: i >= barSteps(song) }));
-      wrap.appendChild(row); root.appendChild(wrap);
+      wrap.appendChild(row);
+      // which turns of the phrase are spoken, in every four
+      const turns = h('div', 'turns'), tk = []; if (!Array.isArray(d.bars)) d.bars = [true, true, true, true];
+      for (let k = 0; k < 4; k++) tk.push(cap(turns, '<span>' + (k + 1) + '</span>', () => { d.bars[k] = !d.bars[k]; if (!d.bars.some(Boolean)) d.bars[k] = true; tk.forEach((b, j) => b.classList.toggle('lit', !!d.bars[j])); changed(true); }, { cls: 'turn', lit: !!d.bars[k], label: 'Speak in bar ' + (k + 1) + ' of four' }));
+      wrap.appendChild(turns); root.appendChild(wrap);
       const g = h('div', 'knobgrid voxknobs'); g.style.setProperty('--cols', 5);
       const VOX_LABEL = { pitch: 'Pitch', speak: 'Talk', human: 'Human', decay: 'Decay', size: 'Size', breath: 'Breath', crush: 'Crush', ring: 'Ring' };
       for (const key of VOICE_KNOBS) {
@@ -3172,7 +3201,8 @@ function voxSyllables(text) {
     return [buf.getChannelData(0), buf.getChannelData(1)];
   }
   let exporting = false;
-  async function exportSong() {
+  /* what: 'mix' (one WAV), 'stems' or 'both' (a zip) */
+  async function exportSong(what = 'both') {
     if (exporting) return;
     const pv = clone(song); pv.current = null;
     if (!pv.arr) pv.arr = arrange(pv, pv.seed); // mid-cards: an arrangement of what there is so far
@@ -3181,14 +3211,14 @@ function voxSyllables(text) {
     exporting = true; $('#exportBtn').classList.add('lit');
     try {
       const base = fileSafe(pv.name || 'mono-' + pv.seed.toString(36));
-      toast('mix');
-      const files = [{ name: `${base}/${base}-mix.wav`, data: encodeWav(await renderPlan(pv, plan, null), EXPORT_SR) }];
-      const used = TRACKS.filter((t) => plan.events.some((e) => e.track === t));
+      const files = [];
+      if (what !== 'stems') { toast('mix'); files.push({ name: what === 'mix' ? `${base}.wav` : `${base}/${base}-mix.wav`, data: encodeWav(await renderPlan(pv, plan, null), EXPORT_SR) }); }
+      const used = what === 'mix' ? [] : TRACKS.filter((t) => plan.events.some((e) => e.track === t));
       for (const [k, t] of used.entries()) {
         toast(`stem ${k + 1}/${used.length}`);
         files.push({ name: `${base}/stems/${k + 1}-${t}.wav`, data: encodeWav(await renderPlan(pv, plan, t), EXPORT_SR) });
       }
-      const zip = new Blob([zipStore(files)], { type: 'application/zip' }), filename = `${base}.zip`;
+      const one = what === 'mix', zip = one ? new Blob([files[0].data], { type: 'audio/wav' }) : new Blob([zipStore(files)], { type: 'application/zip' }), filename = one ? `${base}.wav` : `${base}.zip`;
       const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
       if (dl) { try { await dl.save({ filename, data: zip }); toast('⤓ ' + filename); } catch (e) { toast('×'); } }
       else {
@@ -3201,7 +3231,9 @@ function voxSyllables(text) {
       toast('× ' + (e && e.message ? e.message : e));
     } finally { exporting = false; $('#exportBtn').classList.remove('lit'); }
   }
-  $('#exportBtn').addEventListener('click', exportSong);
+  $('#exportBtn').addEventListener('click', () => { if (!exporting) $('#export').classList.add('open'); });
+  $('#export').addEventListener('click', (e) => { if (e.target.id === 'export') $('#export').classList.remove('open'); });
+  for (const b of document.querySelectorAll('#export [data-what]')) b.addEventListener('click', () => { $('#export').classList.remove('open'); exportSong(b.dataset.what); });
 
   /* ---------- timer, menu ---------- */
   setInterval(() => {
