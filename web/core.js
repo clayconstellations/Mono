@@ -217,8 +217,8 @@ const hasMaterial = (song, track) => (track === 'drums' ? BEATS.some((b) => hasB
    size of the mouth (0.5 as it is: lower is a bigger, deeper one); `breath`
    turns the buzz into a whisper; `crush` cuts the bits; `ring` is a ring
    modulator. With no step chosen the syllables fall on the beats. */
-const VOICE_KNOBS = ['pitch', 'speak', 'decay', 'size', 'breath', 'crush', 'ring'];
-const defaultWords = () => ({ text: '', steps: Array(16).fill(false), free: false, pitch: 14, speak: 0.6, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
+const VOICE_KNOBS = ['pitch', 'speak', 'human', 'decay', 'size', 'breath', 'crush', 'ring'];
+const defaultWords = () => ({ text: '', steps: Array(16).fill(false), free: false, pitch: 14, speak: 0.6, human: 0.5, decay: 1, size: 0.5, breath: 0, crush: 0, ring: 0 });
 const VOX_WEAK = ['a', 'an', 'the', 'of', 'to', 'in', 'is', 'it', 'and', 'or', 'on', 'at', 'for', 'as', 'be', 'by'];
 const cleanWords = (t) => String(t == null ? '' : t).replace(/[^a-zA-Z0-9'? ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const SYL_CACHE = new Map();
@@ -235,6 +235,15 @@ function voiceSyls(text) {
 const voiceSteps = (voice) => (voice && voice.steps && voice.steps.some(Boolean) ? voice.steps : Array.from({ length: 16 }, (x, i) => (voice && voice.free ? i === 0 : i % 4 === 0)));
 const voiceAsks = (voice) => /\?\s*$/.test(cleanWords(voice && voice.text));
 const hasVoice = (song) => !!song.voice && voiceSyls(song.voice.text).length > 0;
+/* how many bars the phrase takes: it starts again on a bar line, every one,
+   two or four bars (longer only if the words need it), never drifting
+   against the beat. Spoken freely, every bar starts it afresh. */
+function voiceBars(song) {
+  const vo = song.voice, n = voiceSyls(vo && vo.text).length, per = voiceSteps(vo).slice(0, barSteps(song)).filter(Boolean).length;
+  if (!n || !per || (vo && vo.free)) return 1;
+  const need = Math.ceil(n / per);
+  return need <= 1 ? 1 : need <= 2 ? 2 : need <= 4 ? 4 : Math.ceil(need / 4) * 4;
+}
 
 /* ==========================================================================
    Generators: everything Reroll can give comes from here. Acid by default.
@@ -315,8 +324,9 @@ const VOICE_RHYTHMS = [[0, 3, 6, 10], [0, 2, 4, 6], [2, 6, 10, 14], [0, 4, 8, 12
 function genVoiceSteps(rng) { const on = pick(rng, VOICE_RHYTHMS); return Array.from({ length: 16 }, (x, i) => on.includes(i)); }
 function genKey(rng) { return { key: rint(rng, 0, 11), scale: pick(rng, DARK_SCALES) }; }
 function genKeys(rng, n = 4) {
+  // never the same kind of scale twice, nor the same root
   const out = [];
-  while (out.length < n) { const k = genKey(rng); if (!out.some((o) => o.key === k.key && o.scale === k.scale)) out.push(k); }
+  while (out.length < n) { const k = genKey(rng); if (!out.some((o) => o.scale === k.scale || o.key === k.key)) out.push(k); }
   return out;
 }
 const NAME_A = ['Night', 'Glass', 'Copper', 'Velvet', 'Paper', 'Static', 'Hollow', 'Neon', 'Salt', 'Amber', 'Low', 'Slow', 'Silver', 'Quiet', 'Wild', 'Iron', 'Soft', 'Lunar', 'Dust', 'Echo'];
@@ -352,7 +362,8 @@ const keySettled = (song) => taskSettled(song, 'key');
    time, the track boxes set the two levels */
 function setTempo(song, v) { song.tempo = clamp(Math.round(v), TEMPO_MIN, TEMPO_MAX); }
 function setMeter(song, v) { song.meter = METERS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)); }
-function setSwing(song, v) { song.swing = clamp(Math.round(v), 50, 75); }
+const SWING_MAX = 69;
+function setSwing(song, v) { song.swing = clamp(Math.round(v), 50, SWING_MAX); }
 function setLevel(song, track, v) { song.levels[track].level = clamp(v, 0, 1); }
 const madeBeats = (song) => BEATS.filter((b) => hasBeat(song, b));
 const madeLines = (song) => LINES.filter((l) => hasLine(song, l));
@@ -388,7 +399,7 @@ task({
    sound plays where, and whether it holds or morphs, is the arranger's. */
 const sharedHats = (voices) => { const v = clone(voices); v[OPEN] = clone(v[HAT]); return v; };
 task({
-  id: 'kit', name: 'Drum sounds', cat: 'sound', track: 'drums', ready: () => true,
+  id: 'kit', name: 'Drum sounds', cat: 'sound', track: 'drums', ready: (song) => hasMaterial(song, 'drums') || taskSettled(song, 'beat'), // no shaping drums before a beat
   gen(song, card, rng) { card.given = clone(song.kit.voices); card.idea = DRUM_LANES.map(() => genVoice(rng)); card.idea[HAT].move = rint(rng, 0, HAT_PRESETS - 1); card.idea = sharedHats(card.idea); },
   commit(song, card, res) { song.kit.voices = sharedHats(res.draft || card.given); song.hats = hatPreset(song.kit.voices[HAT].move); },
 });
@@ -472,7 +483,7 @@ const ALT_CHANCE = 0.22;
 const PIC_ROWS = 12;
 const altStart = (alt) => ({
   slosh: { h: null }, draw: { px: Array.from({ length: 16 }, () => []) }, binary: { num: '' }, date: { d: '', m: '', y: '' }, spell: { word: '' }, morse: { word: '' },
-  tapBeat: { steps: Array(16).fill(false) }, pong: { y0: null, vy: 0 },
+  tapBeat: { steps: Array(16).fill(false) }, pong: { rows: Array(16).fill(null), acc: Array(16).fill(false) },
 }[alt]);
 /* a word: each letter a scale step, a to k up from the root, then round again; the word repeats along the bar */
 function spellLine(word) {
@@ -488,22 +499,24 @@ function dateLine(num) {
 }
 /* taps on one pad, caught on the step they fall nearest: the kick, or which steps of the line sound */
 const tapBeat = (lanes, steps) => { if (!steps.some(Boolean)) return null; const out = clone(lanes); out[0] = out[0].map((x, i) => (steps[i % 16] ? { v: 0.9 } : null)); return out; };
-/* a rally of Pong: the ball leaves the bat at `y0` with `vy` rows a step, and the row it is on at each step is the note */
-function pongLine(y0, vy) {
-  if (y0 == null) return null;
-  let y = y0, v = vy;
-  return Array.from({ length: 16 }, () => {
-    const cell = { v: PLAIN_V, n: { s: clamp(Math.round(y), 0, BASS_DEGREES - 1) } };
-    y += v;
-    if (y < 0) { y = -y; v = -v; cell.v = ACCENT_V; } else if (y > BASS_DEGREES - 1) { y = 2 * (BASS_DEGREES - 1) - y; v = -v; cell.v = ACCENT_V; }
-    return cell;
-  });
+/* Pong: the ball writes the step it is over, out and back, for as long as the
+   rally lasts: `rows` is the row it last had at each step, `acc` where it came
+   off the top or the bottom */
+function pongLine(rows, acc) {
+  if (!rows || !rows.some((r) => r != null)) return null;
+  return Array.from({ length: 16 }, (x, i) => (rows[i] == null ? { r: 1 } : { v: acc && acc[i] ? ACCENT_V : PLAIN_V, n: { s: clamp(Math.round(rows[i]), 0, BASS_DEGREES - 1) } }));
 }
 /* Morse: a word in dots and dashes along the bar, a dot a hat and a dash a snare, a gap between letters */
 const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.', h: '....', i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', o: '---', p: '.--.', q: '--.-', r: '.-.', s: '...', t: '-', u: '..-', v: '...-', w: '.--', x: '-..-', y: '-.--', z: '--..' };
-const morseCode = (word) => String(word || '').toLowerCase().replace(/[^a-z]/g, '').split('').map((ch) => MORSE[ch]).join(' ').slice(0, 16);
-function morseFill(lanes, word) {
-  const code = morseCode(word);
+/* as many of the word's last letters as fit the bar, whole */
+function morseCode(word, n = 16) {
+  const all = String(word || '').toLowerCase().replace(/[^a-z]/g, '').split('').map((ch) => MORSE[ch]), keep = [];
+  let len = 0;
+  for (let k = all.length - 1; k >= 0; k--) { const add = all[k].length + (keep.length ? 1 : 0); if (len + add > n) break; keep.unshift(all[k]); len += add; }
+  return keep.join(' ');
+}
+function morseFill(lanes, word, n = 16) {
+  const code = morseCode(word, n);
   if (!code) return null;
   const out = clone(lanes);
   for (const l of [1, HAT, OPEN]) out[l] = Array(16).fill(null);
@@ -543,7 +556,7 @@ function binaryFill(lanes, num) {
 }
 function altDraft(card) {
   const st = card.altState, g = card.given;
-  const made = { slosh: () => sloshLine(st.h), draw: () => pictureLine(st.px), binary: () => binaryFill(g, st.num), spell: () => spellLine(st.word), date: () => dateLine(String(st.d || '') + String(st.m || '') + String(st.y || '')), tapBeat: () => tapBeat(g, st.steps), pong: () => pongLine(st.y0, st.vy), morse: () => morseFill(g, st.word) }[card.alt]();
+  const made = { slosh: () => sloshLine(st.h), draw: () => pictureLine(st.px), binary: () => binaryFill(g, st.num), spell: () => spellLine(st.word), date: () => dateLine(String(st.d || '') + String(st.m || '') + String(st.y || '')), tapBeat: () => tapBeat(g, st.steps), pong: () => pongLine(st.rows, st.acc), morse: () => morseFill(g, st.word, st.n || 16) }[card.alt]();
   return made || clone(g);
 }
 /* testing: a song that goes through every odd way in once, before its cards */
@@ -577,7 +590,7 @@ task({
   gen(song, card, rng) {
     const vo = Object.assign(defaultWords(), song.voice), r = (a, b) => Math.round((a + rng() * (b - a)) * 100) / 100;
     card.given = { steps: voiceSteps(vo).slice(), free: !!vo.free }; for (const k of VOICE_KNOBS) card.given[k] = vo[k];
-    card.idea = { steps: genVoiceSteps(rng), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
+    card.idea = { steps: genVoiceSteps(rng), free: chance(rng, 0.3), pitch: rint(rng, 5, BASS_DEGREES - 1), speak: r(0, 1), human: chance(rng, 0.25) ? 0 : r(0.2, 1), decay: r(0.4, 1), size: r(0.25, 0.8), breath: chance(rng, 0.25) ? r(0.3, 1) : 0, crush: chance(rng, 0.3) ? r(0.2, 0.8) : 0, ring: chance(rng, 0.25) ? r(0.2, 0.9) : 0 };
     if (card.idea.free) card.idea.steps = card.idea.steps.map((x, i) => i === 0 || (i === 8 && chance(rng, 0.5)));
   },
   commit(song, card, res) {
@@ -841,7 +854,7 @@ function arrange(song, seed) {
   const r2 = (x) => Math.round(x * 100) / 100;
   const baseOf = (sc) => r2(lerp(song.acid.cutoff, (song.acidAlt || song.acid).cutoff, sc.bass == null ? 0 : isRamp(sc.bass) ? sc.bass.to : sc.bass));
   S.forEach((sc, k) => {
-    if (!sc.line || !chance(rng, sparse(sc) ? 0.8 : 0.08)) return;
+    if (!sc.line || !chance(rng, sparse(sc) ? 0.8 : sc.role === 'intro' ? 0.6 : 0.08)) return; // the intro may start low whatever its drums: quieter before the main part
     const base = baseOf(sc), lo = r2(clamp(base - (0.12 + rng() * 0.3), 0.03, 1));
     if (base - lo < 0.04) return; // the player's own setting is already as low as it goes: it is held
     const top = chance(rng, 0.3) ? r2(clamp(base + rng() * 0.2, 0, 1)) : base;
@@ -923,6 +936,12 @@ function arrange(song, seed) {
     const want = { intro: 0.15, groove: 0.35, lift: 0.5, break: 0.6, peak: 0.6, outro: 0.2 };
     for (const sc of S) if (chance(rng, want[sc.role])) sc.voice = true;
     if (!S.some((sc) => sc.voice)) S[4].voice = true;
+    // and it need not speak all the way through: one turn of the phrase in every two or four
+    const P = voiceBars(song);
+    for (const sc of S) if (sc.voice) {
+      const every = weighted(rng, [1, 2, 4], [3, 4, 3].map((w, k) => ([1, 2, 4][k] * P <= sc.bars ? w : 0)));
+      if (every > 1) sc.voice = { every, at: chance(rng, 0.5) ? every - 1 : rint(rng, 0, every - 1) };
+    }
   }
   // ---- variations on the loops themselves, section by section
   const twoBeats = hasBeat(song, 'a') && hasBeat(song, 'b');
@@ -965,7 +984,7 @@ function arrange(song, seed) {
       if (chromatic) sc.climb.chromatic = true; // in semitones, off the scale
     }
     // the bar before a change can lose notes: up to 60% of them
-    if (k < S.length - 1 && notes.length > 1 && chance(rng, 0.4)) sc.lastDrop = some(notes, rint(rng, 1, Math.max(1, Math.floor(notes.length * 0.6))));
+    if (k < S.length - 1 && notes.length > 1 && chance(rng, 0.07)) sc.lastDrop = some(notes, rint(rng, 1, Math.max(1, Math.floor(notes.length * 0.6))));
   });
   // the echo: up over a section, then held and brought down, or snapped off
   if (song.fx.delay.mix > 0.02) {
@@ -1003,7 +1022,7 @@ function sceneFor(song, card, listen) {
   if (!card || listen) return sc;
   if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
-  if (id === 'words' || id === 'voice') sc.voice = true;
+  if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = Math.max(sc.bars, voiceBars(song)); } // room for the whole phrase
   // a card for one bar of a beat loops that bar alone
   if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
   if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
@@ -1090,21 +1109,27 @@ function planSong(song, opts = {}) {
     // the voice: each chosen step starts the next syllable
     if (sc.voice && hasVoice(song)) {
       const vo = Object.assign(defaultWords(), song.voice), syls = voiceSyls(vo.text), steps = voiceSteps(vo), midi = degreeMidi(song.key, song.scale, vo.pitch, BASS_BASE);
-      const fx = { size: vo.size, breath: vo.breath, crush: vo.crush, ring: vo.ring }, short = 0.15 + 0.85 * clamp(vo.decay, 0, 1), asks = voiceAsks(vo);
+      const fx = { size: vo.size, breath: vo.breath, crush: vo.crush, ring: vo.ring, human: clamp(vo.human == null ? 0.5 : vo.human, 0, 1) }, short = 0.15 + 0.85 * clamp(vo.decay, 0, 1), asks = voiceAsks(vo);
       // a stressed syllable: the start of a word that is not one of the little ones
       const say = (k) => { const y = syls[k], one = y.wordStart && (k + 1 >= syls.length || syls[k + 1].wordStart); return { syl: y, stress: !!y.wordStart && !(one && VOX_WEAK.includes(y.text.toLowerCase())), pos: syls.length > 1 ? k / (syls.length - 1) : 1, ask: asks && k === syls.length - 1 }; };
-      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS]) ons.push(i);
+      // the phrase keeps to the bars: it starts again every `P` bars, says itself as often as it
+      // wholly fits, and is then quiet. `every`: it speaks only one of every so many of those turns.
+      const P = voiceBars(song), ev = sc.voice && sc.voice.every > 1 ? sc.voice : null;
+      const ons = []; for (let i = 0; i < n; i++) if (steps[i % BS] && !(ev && Math.floor(i / (P * BS)) % ev.every !== (ev.at || 0))) ons.push(i);
+      const perBar = steps.slice(0, BS).filter(Boolean).length, slots = P * perBar, fits = Math.max(1, Math.floor(slots / syls.length)) * syls.length;
       ons.forEach((i, q) => {
         const until = q + 1 < ons.length ? at(ons[q + 1]) : t0 + n * dur;
         if (!vo.free) {
+          const slot = Math.floor((i % (P * BS)) / BS) * perBar + steps.slice(0, i % BS).filter(Boolean).length;
+          if (slot >= fits) return;
           const len = Math.min((q + 1 < ons.length ? ons[q + 1] : n) - i, 4);
-          events.push(Object.assign({ t: at(i), track: 'voice', v: 0.8, midi, dur: len * dur * 0.94 * short, tempo: song.tempo, speak: vo.speak, fx }, say(q % syls.length)));
+          events.push(Object.assign({ t: at(i), track: 'voice', v: 0.8, midi, dur: len * dur * 0.94 * short, tempo: song.tempo, speak: vo.speak, fx }, say(slot % syls.length)));
           return;
         }
         // spoken: the whole phrase from this step, each syllable as long as it takes to say
         let cur = at(i);
         for (let k = 0; k < syls.length; k++) {
-          const w = say(k), tm = voxTimes(w.syl, song.tempo), hold = (tm.vowel * (w.stress ? 1.5 : 1.15) + tm.coda);
+          const w = say(k), tm = voxTimes(w.syl, song.tempo), hold = (tm.vowel * (w.stress ? 1.15 + 0.7 * fx.human : 1.15) + tm.coda);
           if (cur + tm.pre + 0.05 > until) break;
           events.push(Object.assign({ t: cur + tm.pre, track: 'voice', v: 0.8, midi, dur: Math.min(hold * short, until - cur - tm.pre), tempo: song.tempo, speak: vo.speak, fx }, w));
           cur += tm.pre + hold + (k + 1 < syls.length && syls[k + 1].wordStart ? 0.035 : 0);
@@ -1273,9 +1298,12 @@ function voxTimes(syl, tempo) {
 }
 /* the buzz: a softer pulse than a saw, its harmonics falling off faster */
 const GLOTTAL = new WeakMap();
-function glottal(ctx) {
-  if (!GLOTTAL.has(ctx)) { const N = 48, re = new Float32Array(N), im = new Float32Array(N); for (let k = 1; k < N; k++) im[k] = Math.pow(k, -1.45); GLOTTAL.set(ctx, ctx.createPeriodicWave(re, im)); }
-  return GLOTTAL.get(ctx);
+function glottal(ctx, human = 0.5) {
+  if (!GLOTTAL.has(ctx)) GLOTTAL.set(ctx, new Map());
+  const waves = GLOTTAL.get(ctx), q = Math.round(clamp(human, 0, 1) * 10);
+  // from a plain saw (the robot) to a pulse whose harmonics fall away fast
+  if (!waves.has(q)) { const N = 48, re = new Float32Array(N), im = new Float32Array(N), e = 1 + 0.9 * q / 10; for (let k = 1; k < N; k++) im[k] = Math.pow(k, -e); waves.set(q, ctx.createPeriodicWave(re, im)); }
+  return waves.get(q);
 }
 /* fewer bits: a staircase */
 const CRUSH = new Map();
@@ -1290,25 +1318,25 @@ function playVoice(ctx, out, noise, ev, t) {
   ph.forEach((x, i) => { if (vi >= 0 && i < vi) pre += cd(x); else if (vi >= 0 && i > vi) coda += cd(x); });
   coda = Math.min(coda, ev.dur * 0.6);
   const t0 = Math.max(ctx.currentTime + 0.003, t - pre), f0 = midiHz(ev.midi);
-  const breath = clamp(fx.breath || 0, 0, 1), size = Math.pow(2, clamp(fx.size == null ? 0.5 : fx.size, 0, 1) - 0.5), crush = clamp(fx.crush || 0, 0, 1), ring = clamp(fx.ring || 0, 0, 1);
+  const breath = clamp(fx.breath || 0, 0, 1), size = Math.pow(2, clamp(fx.size == null ? 0.5 : fx.size, 0, 1) - 0.5), crush = clamp(fx.crush || 0, 0, 1), ring = clamp(fx.ring || 0, 0, 1), human = clamp(fx.human == null ? 0.5 : fx.human, 0, 1), hu = human * 2;
   const bus = ctx.createGain(), vg = ctx.createGain(), tilt = ctx.createBiquadFilter(), src = ctx.createGain(), body = ctx.createGain(), ng = ctx.createGain(), nf = ctx.createBiquadFilter(), ns = ctx.createBufferSource(), air = ctx.createGain();
-  bus.gain.value = 1.1 * ev.v * (ev.stress ? 1.12 : 1) * Math.pow(size, 0.9) * (1 + breath * 0.6); vg.gain.value = 0; vg.connect(bus); ng.gain.value = 0; ng.connect(bus);
+  bus.gain.value = 1.1 * ev.v * (ev.stress ? 1 + 0.12 * hu : 1) * Math.pow(size, 0.9) * (1 + 0.55 * (1 - Math.min(1, hu))) * (1 + breath * 0.6); vg.gain.value = 0; vg.connect(bus); ng.gain.value = 0; ng.connect(bus);
   // after the mouth: fewer bits, then a ring modulator
   let last = bus; const extra = [];
   if (crush > 0.01) { const pre = ctx.createGain(), sh = ctx.createWaveShaper(), post = ctx.createGain(); pre.gain.value = 4; sh.curve = crushCurve(Math.max(2, Math.round(40 * Math.pow(1 - crush, 2.2) + 2))); post.gain.value = 1 / 3; last.connect(pre); pre.connect(sh); sh.connect(post); last = post; }
   if (ring > 0.01) { const rg = ctx.createGain(), ro = ctx.createOscillator(), rd = ctx.createGain(); rg.gain.value = 1 - ring; ro.frequency.value = 30 + 170 * ring * ring; rd.gain.value = ring * 1.5; ro.connect(rd); rd.connect(rg.gain); last.connect(rg); last = rg; extra.push(ro); }
   last.connect(out);
-  tilt.type = 'lowpass'; tilt.frequency.value = 3200; tilt.Q.value = 0.5; src.gain.value = 1 - breath * 0.97; tilt.connect(src);
+  tilt.type = 'lowpass'; tilt.frequency.value = human < 0.5 ? lerp(9000, 3200, hu) : 3200; tilt.Q.value = 0.5; src.gain.value = 1 - breath * 0.97; tilt.connect(src);
   // spoken: a stressed syllable starts high, every syllable falls, and the phrase sinks to its end, or rises to ask
   const sp = clamp(ev.speak || 0, 0, 1), pos = ev.pos == null ? 0 : ev.pos, semi = (x) => f0 * Math.pow(2, x / 12), stress = ev.stress == null ? !!ev.syl.wordStart : ev.stress;
-  const fa = semi(sp * (3 - 5 * pos + (stress ? 2 : 0))), fb = ev.ask ? semi(2 + sp * 6) : semi(sp * (0.5 - 5 * pos - (pos >= 1 ? 4 : 2)));
-  const o = ctx.createOscillator(), og = ctx.createGain(); o.setPeriodicWave(glottal(ctx)); o.frequency.setValueAtTime(fa, t0); if (sp > 0 || ev.ask) o.frequency.exponentialRampToValueAtTime(fb, Math.max(t0 + 0.03, t + ev.dur)); og.gain.value = 0.9; o.connect(og); og.connect(tilt);
+  const fa = semi(sp * (3 - 5 * pos + (stress ? 2 * hu : 0))), fb = ev.ask ? semi(2 + sp * 6) : semi(sp * (0.5 - 5 * pos - (pos >= 1 ? 4 : 2)));
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.setPeriodicWave(glottal(ctx, human)); o.frequency.setValueAtTime(fa, t0); if (sp > 0 || ev.ask) o.frequency.exponentialRampToValueAtTime(fb, Math.max(t0 + 0.03, t + ev.dur)); og.gain.value = 0.9; o.connect(og); og.connect(tilt);
   // a throat is never quite steady: the pitch drifts a little, more the more it talks
-  if (sp > 0) { const lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = 5.3; lg.gain.value = f0 * 0.012 * sp; lf.connect(lg); lg.connect(o.frequency); extra.push(lf); }
+  if (sp > 0 && human > 0) { const lf = ctx.createOscillator(), lg = ctx.createGain(); lf.frequency.value = 5.3; lg.gain.value = f0 * 0.012 * sp * hu; lf.connect(lg); lg.connect(o.frequency); extra.push(lf); }
   const F = [[5, 1], [9, 0.7], [10, 0.35]].map(([q, g]) => { const f = ctx.createBiquadFilter(), fg = ctx.createGain(); f.type = 'bandpass'; f.Q.value = q; fg.gain.value = g * 2.2; src.connect(f); air.connect(f); f.connect(fg); fg.connect(vg); return f; });
   body.gain.value = 0.12; src.connect(body); body.connect(vg); // a little of the source itself, for weight
   ns.buffer = noise; ns.loop = true; nf.type = 'bandpass'; ns.connect(nf); nf.connect(ng);
-  air.gain.value = 0.02 + breath * 1.6; ns.connect(air); // breath through the mouth: a trace of it always, all of it for a whisper
+  air.gain.value = 0.02 * hu + breath * 1.6; ns.connect(air); // breath through the mouth: a trace of it always, all of it for a whisper
   let at = t0, first = true;
   ph.forEach((x, i) => {
     let d = cd(x);
@@ -1573,6 +1601,6 @@ if (typeof module !== "undefined") module.exports = {
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
-  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
+  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, voiceBars, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
   arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

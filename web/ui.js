@@ -374,6 +374,58 @@
   };
 
   /* ---------- odd ways to do a card: a slosh of acid, a picture, a number ---------- */
+  /* our own keys, not the system's: a field is a box that shows what was
+     typed, and the keys sit in the card under it. Nothing to scroll or cover. */
+  const BACK_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.5l5 5M17 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  let kbField = null;
+  /* o: {value, max, label, ok: (ch) => allowed, hint, mono, title, onInput(value)} */
+  function typeField(o) {
+    const el = h('div', 'namefield typed' + (o.mono ? ' mono' : ''), '<span></span><i></i>'); el.tabIndex = 0; el.setAttribute('role', 'textbox'); el.setAttribute('aria-label', o.label);
+    const f = { el, value: String(o.value == null ? '' : o.value), max: o.max || 16, onFull: null };
+    const show = () => { el.firstChild.textContent = f.value || o.hint || ''; el.classList.toggle('hint', !f.value && !!o.hint); el.classList.toggle('small', f.value.length > 14); el.classList.toggle('tiny', f.value.length > 24); };
+    f.put = (ch) => {
+      if (ch === 'back') { if (!f.value) return; f.value = f.value.slice(0, -1); }
+      else { if (f.value.length >= f.max || !o.ok(ch) || (ch === ' ' && (!f.value || f.value.endsWith(' ')))) return; f.value += o.title && (!f.value || f.value.endsWith(' ')) ? ch.toUpperCase() : ch; }
+      show(); o.onInput(f.value);
+      if (ch !== 'back' && f.value.length >= f.max && f.onFull) f.onFull();
+    };
+    f.focus = () => { kbField = f; for (const x of document.querySelectorAll('.namefield.typed')) x.classList.toggle('sel', x === el); };
+    el.addEventListener('pointerdown', () => f.focus());
+    show();
+    return f;
+  }
+  /* kind: 'abc' (letters; o.space, o.digits, o.ask add keys) or '123' (one row of digits) */
+  function keyboard(root, kind, o = {}) {
+    const kb = h('div', 'kb');
+    const key = (row, html, ch, cls) => {
+      const b = h('button', 'cap kbk' + (cls ? ' ' + cls : ''), html); b.type = 'button'; b.tabIndex = -1; if (ch === 'back') b.setAttribute('aria-label', 'Delete'); if (ch === ' ') b.setAttribute('aria-label', 'Space');
+      let rpt = 0; const stop = () => { clearTimeout(rpt); clearInterval(rpt); };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); const f = kbField; if (!f || !f.el.isConnected) return; f.put(ch); if (ch === 'back') { stop(); rpt = setTimeout(() => { rpt = setInterval(() => f.put('back'), 70); }, 380); } });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+      row.appendChild(b);
+    };
+    const row = (chars, more) => { const r = h('div', 'kbrow'); for (const ch of chars) key(r, ch, ch); if (more) more(r); kb.appendChild(r); return r; };
+    if (kind === '123') row('1234567890', (r) => key(r, BACK_ICON, 'back', 'back'));
+    else {
+      if (o.digits) row('1234567890');
+      row('qwertyuiop'); row('asdfghjkl');
+      row('zxcvbnm', (r) => key(r, BACK_ICON, 'back', 'back'));
+      if (o.space) { const r = h('div', 'kbrow'); if (o.ask) key(r, "'", "'"); key(r, '', ' ', 'space'); if (o.ask) key(r, '?', '?'); kb.appendChild(r); }
+    }
+    if (o.more) o.more(kb.lastChild); // one more key at the end of the last row
+    root.appendChild(kb);
+    return kb;
+  }
+  // a real keyboard, where there is one, types into the same field
+  document.addEventListener('keydown', (e) => {
+    const f = kbField;
+    if (!f || !f.el.isConnected || e.metaKey || e.ctrlKey || e.altKey) return;
+    const a = document.activeElement; if (a && a !== f.el && a !== document.body && !a.classList.contains('kbk') && a.tagName !== 'BUTTON') return;
+    if (e.key === 'Backspace') { e.preventDefault(); f.put('back'); }
+    else if (e.key === 'Enter' && song.current && song.current.task === 'name') finish();
+    else if (e.key.length === 1) { e.preventDefault(); f.put(/[A-Z]/.test(e.key) ? e.key.toLowerCase() : e.key); }
+  });
+  const isLetter = (ch) => /^[a-z]$/.test(ch), isDigit = (ch) => /^[0-9]$/.test(ch);
   const ALT_TOOLS = {};
   const EDIT_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const altMade = (card) => { card.draft = altDraft(card); };
@@ -393,7 +445,7 @@
         if (!cv.isConnected || rev !== toolRev) return;
         const b = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = Math.round(b.width * dpr), H = Math.round(b.height * dpr);
         if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, k = frozen ? clamp((now - at) / 650, 0, 1) : 0, e = k * k * (3 - 2 * k);
+        const g = cv.getContext('2d'), now = performance.now(), t = (frozen ? frozen.t : now - t00) / 1000, k = frozen ? clamp((now - at) / 2200, 0, 1) : 0, e = k * k * (3 - 2 * k);
         g.clearRect(0, 0, W, H);
         const top = (px) => {
           const x = px / W, y = surf(x, t);
@@ -444,40 +496,32 @@
   };
   ALT_TOOLS.binary = {
     build(card, root) {
-      const st = card.altState, i = h('input', 'namefield mono'); i.type = 'text'; i.inputMode = 'numeric'; i.maxLength = 15; i.value = st.num; i.setAttribute('aria-label', 'A number');
-      const row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
+      const st = card.altState, row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
       for (let j = 0; j < barSteps(song); j++) { const c = h('i', j % 4 ? '' : 'beat'); c.dataset.step = j; row.appendChild(c); cells.push(c); }
       const paint = () => { const bits = binaryBits(st.num); cells.forEach((c, j) => { c.textContent = bits ? bits[j] : ''; c.classList.toggle('on', bits[j] === '1'); }); };
-      i.addEventListener('input', () => { i.value = i.value.replace(/[^0-9]/g, ''); st.num = i.value; altMade(card); paint(); changed(false); });
-      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
-      i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300));
-      root.appendChild(i); root.appendChild(row);
-      const k = h('div', 'keys'); k.style.marginTop = '14px'; altEdit(k, card); root.appendChild(k);
+      const f = typeField({ value: st.num, max: 15, label: 'A number', mono: true, ok: isDigit, onInput: (v) => { st.num = v; altMade(card); paint(); changed(false); } });
+      root.appendChild(f.el); root.appendChild(row); keyboard(root, '123', { more: (r) => altEdit(r, card) }); f.focus();
       paint();
     },
   };
 
   const linePeek = (root, card) => { const box = h('div', 'stack'); root.appendChild(box); const draw = () => { box.innerHTML = ''; lineEditor(box, card.draft, { rows: [], cls: 'short' }); }; draw(); return draw; };
   const altField = (card, key, o) => {
-    const st = card.altState, i = h('input', 'namefield' + (o.digits ? ' mono' : '')); i.type = 'text'; i.maxLength = o.max || 16; i.value = st[key]; i.setAttribute('aria-label', o.label); i.autocapitalize = 'off'; i.autocomplete = 'off'; i.spellcheck = false;
-    if (o.digits) i.inputMode = 'numeric'; if (o.hint) i.placeholder = o.hint;
-    i.addEventListener('input', () => { if (o.digits) i.value = i.value.replace(/[^0-9]/g, ''); st[key] = i.value; altMade(card); o.show(); changed(false); });
-    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
-    i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.tagName === 'INPUT')) typing(false); }, 300));
-    return i;
+    const st = card.altState;
+    return typeField({ value: st[key], max: o.max || 16, label: o.label, mono: !!o.digits, hint: o.hint, ok: o.digits ? isDigit : o.space ? (ch) => isLetter(ch) || ch === ' ' : isLetter, onInput: (v) => { st[key] = v; altMade(card); o.show(); changed(false); } });
   };
-  const altFoot = (root, card, more) => { const k = h('div', 'keys'); k.style.marginTop = '12px'; if (more) more(k); altEdit(k, card); root.appendChild(k); return k; };
+  const altFoot = (root, card, more) => { const k = h('div', 'keys altfoot'); if (more) more(k); altEdit(k, card); root.appendChild(k); return k; };
   /* a word, or a date, spelled out as a bassline */
-  ALT_TOOLS.spell = { build(card, root) { let draw = () => {}; root.appendChild(altField(card, 'word', { label: 'A word', show: () => draw() })); draw = linePeek(root, card); altFoot(root, card); } };
+  ALT_TOOLS.spell = { build(card, root) { let draw = () => {}; const f = altField(card, 'word', { label: 'A word', space: true, show: () => draw() }); root.appendChild(f.el); draw = linePeek(root, card); keyboard(root, 'abc', { space: true, more: (r) => altEdit(r, card) }); f.focus(); } };
   ALT_TOOLS.date = {
     build(card, root) {
-      const now = new Date(), two = (n) => String(n).padStart(2, '0'), row = h('div', 'datefields'), f = [];
+      const row = h('div', 'datefields'), f = [];
       let draw = () => {};
-      for (const [key, label, max, hint] of [['d', 'Day', 2, two(now.getDate())], ['m', 'Month', 2, two(now.getMonth() + 1)], ['y', 'Year', 4, String(now.getFullYear())]]) {
-        const i = altField(card, key, { label, digits: true, max, hint, show: () => draw() }), box = h('label', 'datefield'); f.push(i); box.appendChild(i); box.appendChild(h('small', null, label)); row.appendChild(box);
-        i.addEventListener('input', () => { const k = f.indexOf(i); if (i.value.length >= max && k < 2) f[k + 1].focus(); });
+      for (const [key, label, max] of [['d', 'Day', 2], ['m', 'Month', 2], ['y', 'Year', 4]]) {
+        const i = altField(card, key, { label, digits: true, max, show: () => draw() }), box = h('label', 'datefield'); f.push(i); box.appendChild(i.el); box.appendChild(h('small', null, label)); row.appendChild(box);
       }
-      root.appendChild(row); draw = linePeek(root, card); altFoot(root, card);
+      f.forEach((i, k) => { i.onFull = () => { if (k < 2) f[k + 1].focus(); }; });
+      root.appendChild(row); draw = linePeek(root, card); keyboard(root, '123', { more: (r) => altEdit(r, card) }); (f.find((i) => i.value.length < i.max) || f[2]).focus();
     },
   };
   /* Morse: the word's dots and dashes along the bar */
@@ -485,8 +529,9 @@
     build(card, root) {
       const row = h('div', 'gates bits'), cells = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
       for (let j = 0; j < barSteps(song); j++) { const c = h('i', j % 4 ? '' : 'beat'); c.dataset.step = j; row.appendChild(c); cells.push(c); }
-      const paint = () => { const code = morseCode(card.altState.word); cells.forEach((c, j) => { const x = code[j] || ' '; c.textContent = x === '.' ? '·' : x === '-' ? '–' : ''; c.classList.toggle('on', x !== ' '); }); };
-      root.appendChild(altField(card, 'word', { label: 'A word', show: paint })); root.appendChild(row); altFoot(root, card); paint();
+      card.altState.n = barSteps(song);
+      const paint = () => { const code = morseCode(card.altState.word, barSteps(song)); cells.forEach((c, j) => { const x = code[j] || ' '; c.textContent = x === '.' ? '·' : x === '-' ? '–' : ''; c.classList.toggle('on', x !== ' '); }); };
+      const f = altField(card, 'word', { label: 'A word', max: 24, show: paint }); root.appendChild(f.el); root.appendChild(row); keyboard(root, 'abc', { more: (r) => altEdit(r, card) }); f.focus(); paint();
     },
   };
   /* one big pad: each tap lands on the step that is playing */
@@ -509,31 +554,38 @@
       paint();
     },
   };
-  /* Pong: move the bat, tap to serve. Each rally's flight across the steps is the bassline. */
+  /* Pong: move the bat, tap to serve. The ball writes the step it is over,
+     out and back, for as long as the rally lasts; let it past and what it
+     wrote stays. */
   ALT_TOOLS.pong = {
     build(card, root) {
       const st = card.altState, BS = barSteps(song), TOP = BASS_DEGREES - 1, field = h('div', 'pong'), bat = h('b'), ball = h('i'), dots = [];
+      if (!Array.isArray(st.rows)) { st.rows = Array(16).fill(null); st.acc = Array(16).fill(false); }
       for (let j = 0; j < BS; j++) { const lane = h('s'); lane.dataset.step = j; lane.style.left = (j / BS * 100) + '%'; lane.style.width = (100 / BS) + '%'; field.appendChild(lane); const d = h('u'); field.appendChild(d); dots.push(d); }
       field.appendChild(bat); field.appendChild(ball); root.appendChild(field); altFoot(root, card);
-      let batY = st.y0 != null ? st.y0 : TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1;
+      let batY = TOP / 2, serving = true, col = 0, y = batY, vy = 0, dir = 1, serve = -0.45;
       const place = (el, c, row) => { el.style.left = ((c + 0.5) / BS * 100) + '%'; el.style.bottom = (row / TOP * 100) + '%'; };
-      const trail = () => dots.forEach((d, j) => { const c = card.draft[j]; d.style.display = st.y0 != null && isHit(c) ? '' : 'none'; if (isHit(c)) place(d, j, c.n.s); });
-      const launch = (from, v) => { st.y0 = Math.round(from * 10) / 10; st.vy = Math.round(clamp(v, -4, 4) * 10) / 10 || 1.3; altMade(card); trail(); changed(true); serving = false; col = 0; y = st.y0; vy = st.vy; dir = 1; };
-      const draw = () => { bat.style.bottom = (batY / TOP * 100) + '%'; place(ball, serving ? 0 : col, serving ? batY : y); };
+      const trail = () => dots.forEach((d, j) => { const r = st.rows[j]; d.style.display = r == null ? 'none' : ''; d.classList.toggle('acc', !!st.acc[j]); if (r != null) place(d, j, clamp(r, 0, TOP)); });
+      const mark = (bounced) => { st.rows[col] = Math.round(y); st.acc[col] = !!bounced; altMade(card); trail(); changed(false); };
+      const steer = (v) => { v = clamp(v, -1.5, 1.5); return Math.abs(v) < 0.12 ? (v < 0 ? -0.12 : 0.12) : v; };
+      const draw = () => { bat.style.bottom = (batY / TOP * 100) + '%'; ball.style.display = serving && st.rows.some((r) => r != null) ? 'none' : ''; place(ball, serving ? 0 : col, serving ? batY : y); };
       const step = () => {
         if (!field.isConnected) { clearInterval(timer); return; }
         if (!serving) {
           col += dir; y += vy;
-          if (y < 0) { y = -y; vy = -vy; } else if (y > TOP) { y = 2 * TOP - y; vy = -vy; }
-          if (col >= BS - 1) dir = -1;
-          if (col <= 0 && dir < 0) { if (Math.abs(y - batY) <= 3) launch(y, (y - batY) * 0.9 + vy * 0.5); else serving = true; }
+          let b = false;
+          if (y < 0) { y = -y; vy = -vy; b = true; } else if (y > TOP) { y = 2 * TOP - y; vy = -vy; b = true; }
+          if (col <= 0 && dir < 0) {
+            // back at the bat: returned, it goes round again, writing over what it wrote; missed, the line stays as it is
+            if (Math.abs(y - batY) <= 3.2) { col = 0; dir = 1; vy = steer(vy * 0.7 + (y - batY) * 0.3); mark(b); } else { serving = true; changed(true); }
+          } else { mark(b); if (col >= BS - 1) dir = -1; }
         }
         draw();
       };
-      const timer = setInterval(step, 85);
+      const timer = setInterval(step, 105);
       let id = null;
       const aim = (e) => { const r = field.getBoundingClientRect(); batY = clamp((1 - (e.clientY - r.top) / r.height) * TOP, 0, TOP); draw(); };
-      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) launch(batY, st.vy ? -st.vy : 1.7); });
+      field.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { field.setPointerCapture(id); } catch (_) {} aim(e); if (serving) { serving = false; col = 0; y = batY; dir = 1; serve = -serve; vy = serve; mark(false); draw(); } });
       field.addEventListener('pointermove', (e) => { if (e.pointerId === id) aim(e); });
       const end = (e) => { if (e.pointerId === id) id = null; };
       field.addEventListener('pointerup', end); field.addEventListener('pointercancel', end);
@@ -543,7 +595,7 @@
   /* ---------- song ---------- */
   TOOLS.key = { build: pickTool((o) => `${NOTE_NAMES[o.key]}<small>${SCALE_NAMES[o.scale]}</small>`, (o) => auditionScale(o)) };
   /* tempo and swing: two boxes to drag. The header's readouts do the same at any time. */
-  const HEAD_NUMS = [['tempo', 'BPM', TEMPO_MIN, TEMPO_MAX, 3], ['swing', 'SWING', 50, 75, 7]];
+  const HEAD_NUMS = [['tempo', 'BPM', TEMPO_MIN, TEMPO_MAX, 3], ['swing', 'SWING', 50, SWING_MAX, 7]];
   TOOLS.tempo = {
     build(card, root) {
       const grid = h('div', 'opts two'), d = card.draft;
@@ -566,11 +618,8 @@
   /* the words: one field. The loop speaks them as they are typed. */
   TOOLS.words = {
     build(card, root) {
-      const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Words'); i.autocapitalize = 'off'; i.autocomplete = 'off'; i.spellcheck = false;
-      i.addEventListener('input', () => { card.draft = i.value; changed(false); });
-      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
-      i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300));
-      root.appendChild(i);
+      const f = typeField({ value: card.draft, max: 40, label: 'Words', ok: (ch) => isLetter(ch) || isDigit(ch) || ch === ' ' || ch === '?' || ch === "'", onInput: (v) => { card.draft = v; changed(false); } });
+      root.appendChild(f.el); keyboard(root, 'abc', { space: true, digits: true, ask: true }); f.focus();
     },
   };
   /* the voice: sixteen steps, each one that is on says the next syllable;
@@ -579,11 +628,15 @@
   TOOLS.voice = {
     build(card, root) {
       const d = card.draft, wrap = h('div', 'seq'), row = h('div', 'gates say'), syls = voiceSyls(song.voice.text), keys = []; row.style.gridTemplateColumns = 'repeat(' + barSteps(song) + ', minmax(0, 1fr))';
-      const paint = () => { let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); b.firstChild.textContent = d.steps[i] && syls.length ? (d.free ? syls.map((y) => y.text).join(' ') : syls[q++ % syls.length].text) : ''; }); };
+      // what each lit step says in the first bar: the phrase as often as it wholly fits before it starts again
+      const paint = () => {
+        const per = d.steps.slice(0, barSteps(song)).filter(Boolean).length, need = Math.ceil(syls.length / Math.max(1, per)), bars = need <= 1 ? 1 : need <= 2 ? 2 : need <= 4 ? 4 : Math.ceil(need / 4) * 4, fits = Math.max(1, Math.floor(bars * per / Math.max(1, syls.length))) * syls.length;
+        let q = 0; keys.forEach((b, i) => { b.classList.toggle('lit', !!d.steps[i]); const k = d.steps[i] ? q++ : -1; b.firstChild.textContent = k >= 0 && syls.length ? (d.free ? syls.map((y) => y.text).join(' ') : k < fits ? syls[k % syls.length].text : '') : ''; });
+      };
       for (let i = 0; i < barSteps(song); i++) keys.push(cap(row, '<span></span>', () => { d.steps[i] = !d.steps[i]; paint(); changed(true); }, { cls: 'gate' + (i % 4 ? '' : ' beat'), label: 'Step ' + (i + 1), disabled: i >= barSteps(song) }));
       wrap.appendChild(row); root.appendChild(wrap);
-      const g = h('div', 'knobgrid voxknobs'); g.style.setProperty('--cols', 4);
-      const VOX_LABEL = { pitch: 'Pitch', speak: 'Talk', decay: 'Decay', size: 'Size', breath: 'Breath', crush: 'Crush', ring: 'Ring' };
+      const g = h('div', 'knobgrid voxknobs'); g.style.setProperty('--cols', 5);
+      const VOX_LABEL = { pitch: 'Pitch', speak: 'Talk', human: 'Human', decay: 'Decay', size: 'Size', breath: 'Breath', crush: 'Crush', ring: 'Ring' };
       for (const key of VOICE_KNOBS) {
         if (key === 'pitch') knob(g, { label: 'Pitch', value: d.pitch, min: 0, max: BASS_DEGREES - 1, step: 1, fmt: (v) => { const m = degreeMidi(song.key, song.scale, v, BASS_BASE); return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }, onInput: (v) => { d.pitch = v; changed(false); }, onEnd: () => changed(true) });
         else knob(g, { label: VOX_LABEL[key], value: d[key], bipolar: key === 'size', onInput: (v) => { d[key] = v; changed(false); }, onEnd: () => changed(true) });
@@ -595,22 +648,10 @@
   };
   TOOLS.name = {
     build(card, root) {
-      const i = h('input', 'namefield'); i.type = 'text'; i.maxLength = 40; i.value = card.draft; i.setAttribute('aria-label', 'Name');
-      i.addEventListener('input', () => { card.draft = i.value; changed(false); });
-      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { i.blur(); finish(); } });
-      i.addEventListener('focus', () => typing(true)); i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) typing(false); }, 300)); // not at once: a tap on Done must land first
-      root.appendChild(i);
+      const f = typeField({ value: card.draft, max: 28, label: 'Name', title: true, ok: (ch) => isLetter(ch) || isDigit(ch) || ch === ' ', onInput: (v) => { card.draft = v; changed(false); } });
+      root.appendChild(f.el); keyboard(root, 'abc', { space: true, digits: true }); f.focus();
     },
   };
-  /* while the keyboard is up the card is only as tall as what it holds, at
-     the top of the screen, so Done sits right under the field and above the keys */
-  function typing(on) {
-    document.body.classList.toggle('typing', on);
-    const vv = window.visualViewport, app = $('.app');
-    app.style.height = on && vv && vv.height < window.innerHeight - 60 ? vv.height + 'px' : '';
-    if (on) setTimeout(() => window.scrollTo(0, 0), 60);
-  }
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (document.body.classList.contains('typing')) typing(true); });
   /* ==========================================================================
      The card on the table
      ========================================================================== */
@@ -618,13 +659,13 @@
      the player makes loops, the app arranges them. */
   const beatOf = (c) => BEAT_WORD[c.target.beat] || 'the beat', lineOf = (c) => LINE_WORD[c.target.line] || 'the bassline';
   const TITLE = {
-    tempo: () => ['How fast are we going?', 'Crunch the numbers.', 'Giddyup!', 'Before we do acid we need to do speed.', 'Not quite my tempo.', 'We respect that these are very personal choices but we are going to watch you the whole time.', 'Warning: One number will cause your device to self-destruct. The rest should be fine though.'],
+    tempo: () => ['How fast are we going?', 'Crunch the numbers.', 'Giddyup!', 'Before we do acid we need to do speed.', 'Not quite my tempo.', 'We respect that these are very personal choices but we are watching and we are judging.', 'Warning: One number will cause your device to self-destruct. The rest should be fine though.'],
     key: () => ["Today's flavors:", 'We have notes:', 'Pick one of these things:'],
     kit: () => ['Fatten up the drums, bro.', 'Make it slap.', 'Tweak the things.', 'Go hameters on the parameters.', "Surgeon General's Warning: Weak drums are a leading cause of brain damage."],
     kitAlt: () => ['Another one.', 'I want some more, please.', 'Again!'],
     bass: () => ['Squelch time.', 'Make this bass screeeeam!', 'Squelch it up.', 'Dial it in.', "We're looking for a 6% improvement in bass tone by Q4.", 'No pressure, but you have to choose really good settings for these knobs.'],
-    bassAlt: () => ['Do you have what it takes to create a second bass part?', 'One more time!', 'Same but different.'],
-    drive: () => ['Talk dirty to me.', 'Turn it up.', 'Wow, look at these things. You can move them with your finger.'],
+    bassAlt: () => ['One more time!', 'Same but different.'],
+    drive: () => ['Talk dirty to me.', 'Increase the grease.', 'Wow, look at these things. You can move them with your finger.'],
     delay: () => ['Try some echo, echo, echo, echo, echo!', 'We apologize for the delay.', 'This is not strictly necessary but we encourage it for international diplomacy purposes.'],
     beat: () => ['Program the best beat of your life.', 'Beat it. Just beat it.'],
     beat2: () => ['Bar two:', 'Time to make a variation.', 'Make it a teeny tiny bit different.'],
@@ -632,7 +673,7 @@
     beatB2: () => ['Another one.', 'Switch it up.'],
     fill: () => ['Program a fill.', "It's time for another episode of Dr. Fill."],
     line: () => ["Let's do some acid.", 'Do bass to it.', 'And now this.', 'Drop some acid.', 'Program your bass.', 'Give me a proper filthy synth line.'],
-    line2: () => ['Another one.', 'Make a variation.', 'Another bass part.'],
+    line2: () => ['Do you have what it takes to create a second bass part?', 'Another one.', 'Make a variation.', 'Another bass part.'],
     line3: () => ['One more!', 'One more time.', "Program another. It's really not hard."],
     words: () => ['Enter some deeply profound lyrics.', "What's the robot going to say?", "What's your catch phrase?", 'A word, please:', 'Write something.'],
     voice: () => ['Robot language.', 'Robot rhythm.', 'Where do they go?', 'How should they go?'],
@@ -646,7 +687,7 @@
     draw: () => 'This comes directly from upper management: We need you to draw a wiggly worm.',
     binary: () => 'Enter a number. We will convert it to binary and then to rhythm.',
     spell: () => 'Type a word. We have a fancy system for translating it into a bassline.',
-    date: () => "Type today's date. Congrats, it's a bassline.",
+    date: () => "Enter a date. Congrats, it's a bassline.",
     morse: () => 'Type a word. We will convert it to Morse code and then to rhythm.',
     tapBeat: () => 'Tap a rhythm on the pad.',
     pong: () => 'Play Pong.',
@@ -657,7 +698,7 @@
   const retitle = () => { if (!cardEl || !song.current) return; const el = cardEl.querySelector('h2'), t = titleOf(song.current); el.textContent = t; el.classList.toggle('long', t.length > 44 && t.length <= 68); el.classList.toggle('xlong', t.length > 68); };
   function showCard(anim) {
     const card = song.current, table = $('#table');
-    listen = null; typing(false);
+    listen = null;
     if (!card) { cardEl = toolEl = null; if (finalePending()) showFinale(anim); else showMap(anim); renderHeader(); renderStrip(); replan(true); return; }
     ensureDraft(card);
     barView = 0;
@@ -669,7 +710,7 @@
       <div class="tool"></div>
       <div class="cardfoot">
         <button class="cap die" id="rerollBtn" type="button" aria-label="Reroll: have this card generate something" title="Reroll"><i></i><i></i><i></i><i></i><i></i></button><span></span>
-        <button class="cap" id="doneBtn" type="button" aria-label="Done" title="Done"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+        <button class="cap" id="doneBtn" type="button" aria-label="Done" title="Done"><svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
     table.innerHTML = ''; table.appendChild(el);
     cardEl = el; toolEl = el.querySelector('.tool');
     retitle();

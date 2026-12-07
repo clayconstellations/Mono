@@ -32,6 +32,7 @@ test('the plan: 21 points, dark scales only, no section names, no offered tempos
   for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
   assert.ok(!p.some((x) => ['order', 'variation', 'sparse', 'busy', 'drop', 'perc', 'locks', 'lfo', 'dynamics', 'octaves', 'swing', 'levels'].includes(x.task)));
   assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow', 'tom']);
+  for (let seed = 1; seed < 80; seed++) { const ks = c.genKeys(c.rngFrom(seed)); assert.strictEqual(new Set(ks.map((k) => k.scale)).size, 4, 'four different scales'); }
   for (let seed = 1; seed < 80; seed++) for (const k of c.genKeys(c.rngFrom(seed))) assert.ok(c.DARK_SCALES.includes(k.scale) && !['major', 'lydian', 'mixolydian'].includes(k.scale));
   assert.strictEqual(c.newSong(1).mode, undefined, 'one way to make a track');
   const tempos = new Set();
@@ -76,7 +77,7 @@ test('tempo and swing: one card, within three cards of the first sequence; also 
   c.openTask(s, 'tempo');
   assert.strictEqual(s.current.options, undefined);
   assert.deepStrictEqual(s.current.given, { tempo: s.tempo, swing: 50 });
-  c.complete(s, { draft: { tempo: 300, swing: 90 } }); assert.strictEqual(s.tempo, 160); assert.strictEqual(s.swing, 75);
+  c.complete(s, { draft: { tempo: 300, swing: 90 } }); assert.strictEqual(s.tempo, 160); assert.strictEqual(s.swing, 69);
   c.openTask(s, 'tempo'); c.complete(s, { draft: { tempo: 20, swing: 10 } }); assert.strictEqual(s.tempo, 80); assert.strictEqual(s.swing, 50);
   // the header and the track boxes set these without a card
   c.setTempo(s, 131.4); c.setSwing(s, 58); c.setLevel(s, 'bass', 1.4);
@@ -354,7 +355,7 @@ test('variations the arranger makes of the loops', () => {
     });
   }
   const near = (got, of, p) => assert.ok(Math.abs(got / of - p) < p * 0.45 + 0.02, `${got}/${of} is not near ${p}`);
-  near(n.borrow, n.two, 0.25); near(n.splice, n.lined, 0.15); near(n.sparse, n.lined, 0.33); near(n.lastDrop, n.ends, 0.4);
+  near(n.borrow, n.two, 0.25); near(n.splice, n.lined, 0.15); near(n.sparse, n.lined, 0.33); near(n.lastDrop, n.ends, 0.07);
   assert.ok(n.swap > 20 && n.swap / n.secs < 0.14 && n.climb > 3, `swap ${n.swap}, climb ${n.climb}`);
 });
 
@@ -411,6 +412,8 @@ test('the bass sound with no bassline: two notes an octave apart, in the loop; a
 
 test('sounds: all drums on one card, shared hats, a second kit and bass that the arranger holds or morphs', () => {
   const s = c.newSong(51);
+  assert.ok(!c.TASKS.kit.ready(s), 'no shaping the drums before a beat is sequenced');
+  s.beats.a = c.blankLanes(16); s.beats.a[0][0] = { v: 0.9 }; assert.ok(c.TASKS.kit.ready(s));
   const k = c.openTask(s, 'kit');
   assert.strictEqual(k.given.length, 8);
   const d = c.clone(k.given); d[c.HAT] = { tune: 0.2, decay: 0.3, tone: 0.9, drive: 0 }; d[1].tune = 0.9;
@@ -601,8 +604,12 @@ test('the voice: typed words, a syllable on each chosen step, in the sections th
     const mine = vo.filter((e) => e.t >= t0 - 1e-6 && e.t < t0 + sc.bars * 16 * step - 1e-6);
     if (!sc.voice) assert.strictEqual(mine.length, 0);
     else {
-      assert.strictEqual(mine.length, sc.bars * 5);
-      assert.deepStrictEqual(mine.slice(0, 6).map((e) => e.syl.phones.join(' ')), ['DH IH S', 'IH Z', 'AE', 'S IH D', 'DH IH S', 'IH Z'], 'the words come round again');
+      // five steps a bar and four syllables: the phrase once a bar, starting on the bar line, in one bar of every so many
+      const every = sc.voice.every || 1;
+      assert.ok([1, 2, 4].includes(every) && every <= sc.bars && (every === 1 || (sc.voice.at >= 0 && sc.voice.at < every)));
+      assert.strictEqual(mine.length, sc.bars / every * 4);
+      mine.forEach((e, k) => assert.strictEqual(e.syl.phones.join(' '), ['DH IH S', 'IH Z', 'AE', 'S IH D'][k % 4], 'the phrase keeps to the bar'));
+      for (let k = 0; k < mine.length; k += 4) { const bar = Math.round((mine[k].t - t0) / (16 * step)); assert.ok(Math.abs(mine[k].t - t0 - bar * 16 * step) < 1e-6 && bar % every === (sc.voice.at || 0), 'on a bar line, in its turn'); }
       assert.strictEqual(mine[0].pos, 0); assert.strictEqual(mine[3].pos, 1, 'where each syllable is in the phrase');
       for (const e of mine) { assert.strictEqual(e.midi, c.degreeMidi(s.key, s.scale, 10, c.BASS_BASE)); assert.strictEqual(e.speak, 0.8); assert.ok(e.dur > 0 && e.dur <= 4 * step); assert.ok(Number.isFinite(e.midi)); }
     }
@@ -702,8 +709,13 @@ test('odd ways to do a card: a slosh of acid, a picture, a number in binary', ()
   assert.deepStrictEqual(c.dateLine('05/12/2026').slice(0, 9).map((x) => (c.isHit(x) ? x.n.s : null)), [null, 11, 7, 8, 8, null, 8, 12, null]); assert.strictEqual(c.dateLine(''), null);
   const taps = Array(16).fill(false); taps[0] = taps[6] = true;
   assert.deepStrictEqual(c.tapBeat(lanes, taps)[0].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 6]); assert.ok(c.isHit(c.tapBeat(lanes, taps)[1][4]));
-  const rally = c.pongLine(2, 3.5);
-  assert.strictEqual(rally.length, 16); assert.ok(rally.every((x) => c.isHit(x) && x.n.s >= 0 && x.n.s < c.BASS_DEGREES)); assert.ok(rally.some(c.isAccent), 'it bounces'); assert.strictEqual(c.pongLine(null, 1), null);
+  const rows = Array(16).fill(null), acc = Array(16).fill(false); rows[0] = 3; rows[1] = 4.4; rows[2] = 40; acc[2] = true;
+  const rally = c.pongLine(rows, acc);
+  assert.strictEqual(rally.length, 16); assert.deepStrictEqual(rally.slice(0, 4).map((x) => (c.isHit(x) ? x.n.s : null)), [3, 4, c.BASS_DEGREES - 1, null]); assert.ok(c.isAccent(rally[2]) && !c.isAccent(rally[0]), 'a bounce is an accent');
+  assert.strictEqual(c.pongLine(Array(16).fill(null)), null); assert.strictEqual(c.pongLine(null), null);
+  // Morse keeps the last letters that fit, whole
+  assert.strictEqual(c.morseCode('sos'), '... --- ...'); assert.strictEqual(c.morseCode('acidhouse'), '--- ..- ... .'); assert.ok(c.morseCode('abcdefgh').length <= 16 && c.morseCode('abcdefgh').endsWith('....'));
+  assert.strictEqual(c.morseCode('q', 3), '');
   assert.strictEqual(c.morseCode('sos'), '... --- ...');
   const mf = c.morseFill(lanes, 'sos');
   assert.deepStrictEqual(mf[c.HAT].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 1, 2, 8, 9, 10]); assert.deepStrictEqual(mf[1].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [4, 5, 6]); assert.ok(c.isHit(mf[0][0]));
@@ -761,4 +773,24 @@ test('the voice: decay, a question, stress, and the phrase spoken freely', () =>
   const tm = c.voxTimes(c.voiceSyls('strong')[0], 120); assert.ok(tm.pre > 0.1 && tm.vowel > 0 && tm.coda > 0);
   const card = c.openTask(Object.assign(s, { done: true }), 'voice', {});
   if (card) { for (const k of c.VOICE_KNOBS) assert.ok(k in card.given && k in card.idea, k); assert.ok('free' in card.idea); }
+});
+
+test('round 11: the Human knob, the intro may start on a lower filter, the phrase keeps to the bars', () => {
+  const s = c.newSong(5); s.beats.a = c.genAcidBeat(c.rngFrom(5)); s.lines.main = c.genAcidLine(c.rngFrom(6));
+  s.voice = Object.assign(c.defaultWords(), { text: 'can you feel the acid' });
+  assert.ok(c.VOICE_KNOBS.includes('human') && c.defaultWords().human === 0.5);
+  // six syllables on four steps a bar: two bars, then it starts again on the bar line
+  assert.strictEqual(c.voiceBars(s), 2);
+  const vo = c.planSong(s, { sections: [{ bars: 4, beat: 'a', line: null, voice: true }] }).events.filter((e) => e.track === 'voice'), bar = 16 * 15 / s.tempo;
+  assert.strictEqual(vo.length, 12); assert.ok(vo.every((e) => e.fx.human === 0.5));
+  assert.ok(Math.abs(vo[6].t - 2 * bar) < 1e-6 && vo[6].pos === 0 && vo[5].pos === 1, 'the phrase starts again with the third bar');
+  // one turn in two
+  const half = c.planSong(s, { sections: [{ bars: 4, beat: 'a', line: null, voice: { every: 2, at: 1 } }] }).events.filter((e) => e.track === 'voice');
+  assert.strictEqual(half.length, 6); assert.ok(half.every((e) => e.t >= 2 * bar - 1e-6));
+  s.voice.steps = Array.from({ length: 16 }, (x, i) => i % 2 === 0); assert.strictEqual(c.voiceBars(s), 1);
+  s.voice.human = 0; s.voice.free = true; assert.strictEqual(c.voiceBars(s), 1);
+  // the intro: a lower filter more often than not, whatever its drums
+  let low = 0, n = 0;
+  for (let seed = 1; seed <= 300; seed++) { const sc = c.arrange(s, seed)[0]; if (!sc.line) continue; n++; const from = c.isRamp(sc.sweep) ? sc.sweep.from : sc.sweep; if (from != null && from < s.acid.cutoff - 0.03) low++; }
+  assert.ok(low / n > 0.4 && low / n < 0.95, 'intro low ' + low / n);
 });

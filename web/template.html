@@ -168,7 +168,22 @@ header .cap { width: 42px; height: 38px; flex: none; }
   width: 100%; max-width: 360px; height: 64px; border-radius: 12px; border: 1.5px solid var(--edge); background: var(--well);
   color: var(--ink); text-align: center; font: 700 24px/1 var(--font-head); letter-spacing: .06em; box-shadow: inset 0 2px 0 rgba(0,0,0,.12);
 }
-.namefield:focus { outline: 2px solid var(--hold); }
+.namefield.typed { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 10px; overflow: hidden; white-space: pre; cursor: text; outline: none; height: clamp(46px, 8vh, 64px); flex: none; }
+.namefield.typed.small { font-size: 18px; letter-spacing: .03em; }
+.namefield.typed.tiny { font-size: 13px; letter-spacing: .01em; }
+.namefield.typed.hint span { color: var(--muted); opacity: .6; }
+.namefield.typed i { width: 2px; height: 1.1em; background: var(--hold); visibility: hidden; flex: none; }
+.namefield.typed.sel { border-color: var(--hold); box-shadow: 0 0 0 1px var(--hold), inset 0 2px 0 rgba(0,0,0,.12); }
+.namefield.typed.sel i { visibility: visible; animation: caret 1s steps(2, jump-none) infinite; }
+@keyframes caret { to { opacity: 0; } }
+.kb { display: grid; gap: clamp(4px, .9vh, 7px); width: 100%; max-width: 400px; padding-right: 3px; }
+.kbrow { display: flex; gap: 4px; justify-content: center; }
+.cap.kbk { flex: 1 1 0; min-width: 0; max-width: 38px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; box-shadow: 2px 3px 0 var(--shadow); font: 700 15px/1 var(--font-ui); text-transform: uppercase; touch-action: none; }
+.cap.kbk.back { flex: 1.5 1 0; max-width: 58px; margin-left: 4px; }
+.cap.kbk.space { flex: 6 1 0; max-width: 220px; }
+.keys.altfoot { margin-top: clamp(2px, 1vh, 12px); }
+.kbrow > .cap:not(.kbk) { flex: none; width: 40px; height: clamp(32px, 5.4vh, 42px); border-radius: 7px; margin-left: 8px; box-shadow: 2px 3px 0 var(--shadow); }
+.tool:has(.kb) .seq.short .sliders { height: clamp(70px, 40vh - 190px, 200px); }
 .faders { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 400px; --accent: var(--cc); }
 .fader { display: grid; justify-items: center; gap: 6px; }
 .dragbox {
@@ -222,6 +237,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .pong s { position: absolute; top: 0; bottom: 0; }
 .pong s.now { background: color-mix(in srgb, var(--now) 22%, transparent); }
 .pong i { position: absolute; width: 14px; height: 14px; margin: 0 0 -7px -7px; border-radius: 50%; background: var(--hold); box-shadow: 0 0 0 2px var(--well); }
+.pong u.acc { background: var(--hold); opacity: 1; }
 .pong u { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 2px; background: var(--cc); opacity: .7; }
 /* the phone as two knobs: across is the cutoff, up is the resonance */
 .xy { position: relative; width: min(100%, 300px, 38vh); aspect-ratio: 1; border-radius: 16px; background: var(--well); border: 1.5px solid var(--edge); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; background-image: linear-gradient(var(--edge), var(--edge)), linear-gradient(var(--edge), var(--edge)); background-size: 1px 100%, 100% 1px; background-position: center; background-repeat: no-repeat; }
@@ -332,10 +348,6 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .bars.hat .bar.none i { opacity: .45; }
 .bars.hat .bar.open i { background: repeating-linear-gradient(0deg, var(--cc) 0 4px, color-mix(in srgb, var(--cc) 55%, transparent) 4px 7px); }
 .arrsec s.fl { position: absolute; bottom: 3px; width: 5px; height: 5px; margin-left: -8px; border-radius: 50%; background: currentColor; opacity: .55; text-decoration: none; }
-/* the keyboard is up: the card shrinks to what it holds, so Done stays above the keys */
-body.typing .strip { display: none; }
-body.typing .table { align-content: start; }
-body.typing .card { grid-template-rows: auto auto auto; }
 /* ---------- reroll: the one helper, a die and how many are left ---------- */
 /* Reroll: the key is the die */
 #rerollBtn { width: 54px; height: 54px; border-radius: 14px; }
