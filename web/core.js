@@ -11,7 +11,7 @@
      song.lines   {main, b, c}: basslines, 16 cells each
      song.voice   {text, steps, mode}: typed words, spoken by a formant
                   synth, a syllable on each chosen step
-     song.kit / kitAlt, song.acid / acidAlt: two sets of drum sounds, two
+     song.kit, song.acid / acidAlt: one set of drum sounds, two
                   bass sounds; song.fx, song.hats, song.levels, song.glue
      song.arr     the arrangement, written by arrange(): sections that pair
                   a beat with a line and say where fills and drop-outs go,
@@ -78,7 +78,7 @@ const BASS_DEGREES = 18; // the step sequencer's range: two and a half octaves o
 const DRUM_LANES = ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow', 'tom'];
 const RIM = 3, HAT = 4, OPEN = 5, COW = 6, TOM = 7;
 const BEATS = ['a', 'b'];
-const LINES = ['main', 'b', 'c'];
+const LINES = ['main', 'b'];
 const TEMPO_MIN = 80, TEMPO_MAX = 160;
 /* the time signature, as sixteenth steps in a bar. Loops are stored sixteen
    steps to the bar; a shorter bar plays the first of them. */
@@ -187,15 +187,15 @@ function hatFeel(hats, j, use) {
 function newSong(seed) {
   seed = (seed >>> 0) || 1;
   return {
-    v: 13, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
+    v: 14, seed, rng: seed | 0, plan: buildPlan(), meter: 16,
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
-    kit: { voices: DRUM_LANES.map(defaultVoice) }, kitAlt: null,
+    kit: { voices: DRUM_LANES.map(defaultVoice) },
     acid: defaultAcid(), acidAlt: null,
     fx: { drive: { a: 0.5, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
     levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 }, voice: { level: 0.7, pan: 0 } },
     voice: defaultWords(), glue: 0.25, smile: 0,
     beats: { a: null, b: null }, fills: [], hats: defaultHats(),
-    lines: { main: null, b: null, c: null }, arr: null,
+    lines: { main: null, b: null }, arr: null,
     last: { beat: 'a', line: 'main' }, seqAt: null,
     history: [], current: null, lastTask: null,
     cardsDone: 0,
@@ -350,10 +350,10 @@ function task(def) { TASKS[def.id] = def; }
 function buildPlan() {
   const pts = [], add = (task, target = {}) => pts.push({ task, target, state: 'todo' });
   add('tempo'); add('key');
-  add('kit'); add('kitAlt'); add('bass'); add('bassAlt'); add('drive'); add('delay');
-  add('beat', { beat: 'a' }); add('beat2', { beat: 'a' }); add('beatB', { beat: 'b' }); add('beatB2', { beat: 'b' });
-  add('fill'); add('fill');
-  add('line', { line: 'main' }); add('line2', { line: 'b' }); add('line3', { line: 'c' });
+  add('kit'); add('bass'); add('bassAlt'); add('drive'); add('delay');
+  add('beat', { beat: 'a' }); add('beatB', { beat: 'b' });
+  add('fill');
+  add('line', { line: 'main' }); add('line2', { line: 'b' });
   add('words'); add('voice');
   add('master'); add('name');
   return pts;
@@ -406,11 +406,6 @@ task({
   commit(song, card, res) { song.kit.voices = sharedHats(res.draft || card.given); song.hats = hatPreset(song.kit.voices[HAT].move); },
 });
 task({
-  id: 'kitAlt', name: 'Second drum sounds', cat: 'sound', track: 'drums', ready: (song) => hasMaterial(song, 'drums') && taskSettled(song, 'kit'),
-  gen(song, card, rng) { card.given = clone(song.kitAlt ? song.kitAlt.voices : song.kit.voices); card.idea = sharedHats(DRUM_LANES.map(() => genVoice(rng))); },
-  commit(song, card, res) { song.kitAlt = { voices: sharedHats(res.draft || card.given) }; },
-});
-task({
   id: 'bass', name: 'Bass', cat: 'sound', track: 'bass', ready: () => true,
   gen(song, card, rng) { card.given = clone(song.acid); card.idea = genAcid(rng); },
   commit(song, card, res) { song.acid = clone(res.draft || card.given); },
@@ -436,9 +431,9 @@ task({
 
 /* ---------- drum loops ---------- */
 /* two beats, each one bar with a card for its second bar (which opens as a copy of the first) */
-for (const [id, beat, bar] of [['beat', 'a', 0], ['beat2', 'a', 1], ['beatB', 'b', 0], ['beatB2', 'b', 1]]) task({
+for (const [id, beat, bar] of [['beat', 'a', 0], ['beatB', 'b', 0]]) task({
   id, name: (beat === 'a' ? 'Beat' : 'Second beat') + (bar ? ', bar 2' : ''), cat: 'rhythm', track: 'drums',
-  ready: (song) => (id === 'beat' ? true : id === 'beat2' ? hasBeat(song, 'a') : id === 'beatB' ? hasBeat(song, 'a') && taskSettled(song, 'beat2') : hasBeat(song, 'b')),
+  ready: (song) => id === 'beat' || hasBeat(song, 'a'),
   gen(song, card, rng) {
     const m = song.beats[beat];
     card.given = !m ? blankLanes(16) : barOf(m, bar && m[0].length > 16 ? 1 : 0);
@@ -467,7 +462,7 @@ task({
   commit(song, card, res) { song.lines.main = cleanCells(res.draft || card.given); },
 });
 /* the second and third lines open as copies of the first */
-for (const [id, line, after] of [['line2', 'b', 'line'], ['line3', 'c', 'line2']]) task({
+for (const [id, line, after] of [['line2', 'b', 'line']]) task({
   id, name: id === 'line2' ? 'Second line' : 'Third line', cat: 'pitch', track: 'bass',
   ready: (song) => hasLine(song, 'main') && taskSettled(song, after),
   gen(song, card, rng) { card.given = clone(song.lines[line] || song.lines.main); card.idea = mutateLine(rng, song.lines.main); },
@@ -479,13 +474,13 @@ for (const [id, line, after] of [['line2', 'b', 'line'], ['line3', 'c', 'line2']
    picture for the bassline, a number for a fill. `card.alt` names it and
    `card.altState` is what the player has entered; `altDraft` turns that into
    the card's ordinary draft, which the player can then edit as usual. */
-const ALTS = { line: ['draw', 'slosh', 'spell', 'pong', 'date'], fill: ['binary', 'morse'], beat: ['tapBeat'] };
+const ALTS = { line: ['draw', 'slosh', 'spell', 'pong', 'date'], fill: ['binary', 'morse'] };
 const ALT_RARE = { date: 0.25 };
 const ALT_CHANCE = 0.22;
 const PIC_ROWS = 12;
 const altStart = (alt) => ({
   slosh: { h: null }, draw: { px: Array.from({ length: 16 }, () => []) }, binary: { num: '' }, date: { d: '', m: '', y: '' }, spell: { word: '' }, morse: { word: '' },
-  tapBeat: { steps: Array(16).fill(false) }, pong: { rows: Array(16).fill(null), acc: Array(16).fill(false) },
+  pong: { rows: Array(16).fill(null), acc: Array(16).fill(false) },
 }[alt]);
 /* a word: each letter a scale step, a to k up from the root, then round again; the word repeats along the bar */
 function spellLine(word) {
@@ -499,8 +494,6 @@ function dateLine(num) {
   if (!d) return null;
   return Array.from({ length: 16 }, (x, i) => { const n = +d[i % d.length]; return n ? { v: PLAIN_V, n: { s: 6 + n } } : { r: 1 }; });
 }
-/* taps on one pad, caught on the step they fall nearest: the kick, or which steps of the line sound */
-const tapBeat = (lanes, steps) => { if (!steps.some(Boolean)) return null; const out = clone(lanes); out[0] = out[0].map((x, i) => (steps[i % 16] ? { v: 0.9 } : null)); return out; };
 /* Pong: the ball writes the step it is over, out and back, for as long as the
    rally lasts: `rows` is the row it last had at each step, `acc` where it came
    off the top or the bottom */
@@ -558,14 +551,14 @@ function binaryFill(lanes, num) {
 }
 function altDraft(card) {
   const st = card.altState, g = card.given;
-  const made = { slosh: () => sloshLine(st.h), draw: () => pictureLine(st.px), binary: () => binaryFill(g, st.num), spell: () => spellLine(st.word), date: () => dateLine(String(st.d || '') + String(st.m || '') + String(st.y || '')), tapBeat: () => tapBeat(g, st.steps), pong: () => pongLine(st.rows, st.acc), morse: () => morseFill(g, st.word, st.n || 16) }[card.alt]();
+  const made = { slosh: () => sloshLine(st.h), draw: () => pictureLine(st.px), binary: () => binaryFill(g, st.num), spell: () => spellLine(st.word), date: () => dateLine(String(st.d || '') + String(st.m || '') + String(st.y || '')), pong: () => pongLine(st.rows, st.acc), morse: () => morseFill(g, st.word, st.n || 16) }[card.alt]();
   return made || clone(g);
 }
 /* testing: a song that goes through every odd way in once, before its cards */
-const TEST_ALTS = [['tapBeat', 'beat', { beat: 'a' }], ['binary', 'fill', { index: 0, beat: 'a' }], ['morse', 'fill', { index: 1, beat: 'a' }],
+const TEST_ALTS = [['binary', 'fill', { index: 0, beat: 'a' }], ['morse', 'fill', { index: 0, beat: 'a' }],
   ['slosh', 'line', { line: 'main' }], ['draw', 'line', { line: 'main' }], ['spell', 'line', { line: 'main' }], ['pong', 'line', { line: 'main' }], ['date', 'line', { line: 'main' }]];
 function startTest(song) {
-  song.test = TEST_ALTS.map((x) => x[0]);
+  song.test = TEST_ALTS.map((x) => x[0]); song.testing = true;
   song.beats.a = genAcidBeat(rngFrom(nextSeed(song))); // something to play along and to make fills of
   for (const p of song.plan) if (p.task === 'key') p.state = 'skipped';
   return song;
@@ -639,7 +632,7 @@ const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p })
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
-const WEIGHT = { beat: 3, line: 3, beat2: 2.5, beatB: 2.5, beatB2: 2.5, line2: 2.5, line3: 2.5, kit: 2, bass: 2, fill: 1.5, voice: 2.5 };
+const WEIGHT = { beat: 3, line: 3, beatB: 2.5, line2: 2.5, kit: 2, bass: 2, fill: 1.5, voice: 2.5 };
 const LATE = { master: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
@@ -740,7 +733,7 @@ function openTask(song, id, target = {}) {
 const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
-  if (!s || s.v !== 13) throw new Error('not a Mono song');
+  if (!s || s.v !== 14) throw new Error('not a Mono song');
   return s;
 }
 
@@ -811,13 +804,13 @@ function arrange(song, seed) {
   const some = (list, n) => { const pool = list.slice(), out = []; while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]); return out.sort((a, b) => a - b); };
   const fillFor = (b) => { const all = song.fills.map((f, i) => i).filter((i) => song.fills[i]), own = all.filter((i) => song.fills[i].of === b), pool = own.length ? own : all; return pool.length ? pick(rng, pool) : null; };
   const onOf = (sc) => soundingLanes(song.beats[sc.beat]);
-  const breakLine = line('c', 'b', 'main');
+  const breakLine = line(pick(rng, ['b', 'main']), 'main');
   const S = [
     { role: 'intro', bars: pick(rng, [4, 8]), beat: beat('a'), line: chance(rng, 0.85) ? line('main') : null, quiet: true },
     { role: 'groove', bars: 8, beat: beat('a'), line: line('main') },
     { role: 'lift', bars: 8, beat: beat('b', 'a'), line: line('b', 'main') },
     { role: 'break', bars: pick(rng, [4, 8]), beat: beat(pick(rng, ['a', 'b']), 'a'), line: breakLine, quiet: true },
-    { role: 'peak', bars: pick(rng, [8, 16]), beat: beat('b', 'a'), line: breakLine === 'c' ? line('b', 'c', 'main') : line('c', 'b', 'main') },
+    { role: 'peak', bars: pick(rng, [8, 16]), beat: beat('b', 'a'), line: breakLine === 'b' ? line('main') : line('b', 'main') },
     { role: 'groove', bars: 8, beat: beat('a'), line: line('main') },
     { role: 'outro', bars: pick(rng, [4, 8]), beat: beat('a'), line: line('main'), quiet: true },
   ];
@@ -848,7 +841,21 @@ function arrange(song, seed) {
     });
     if (!used) S[4][key] = chance(rng, 0.5) ? ramp(S[4].bars, 0, 1) : 1;
   };
-  sounds('bass', !!song.acidAlt); sounds('kit', !!song.kitAlt);
+  sounds('bass', !!song.acidAlt);
+  /* the drums' sound as the player set it is the most there is: a quieter
+     section can have less of it, any mix of less drive, shorter decays and a
+     duller tone (`low`), held (`kit` 1) or coming back up over the section (a ramp to 0) */
+  {
+    const want = { intro: 0.6, groove: 0.2, lift: 0.2, break: 0.65, peak: 0, outro: 0.5 }, r1 = (a, b) => Math.round((a + rng() * (b - a)) * 100) / 100;
+    const parts = some(['drive', 'decay', 'tone'].filter((k) => k !== 'drive' || song.kit.voices.some((v) => v.drive > 0.05)), rint(rng, 1, 3)), low = {};
+    for (const k of parts) low[k] = r1(0.35, 1);
+    let cur = 0;
+    S.forEach((sc, k) => {
+      const to = chance(rng, want[sc.role]) ? 1 : 0;
+      if (to) { sc.kit = 1; sc.low = low; } else if (cur && sc.role !== 'peak' && chance(rng, 0.4)) { sc.kit = ramp(sc.bars, 1, 0); sc.low = low; }
+      cur = to;
+    });
+  }
   /* the filter. Its basis is the cutoff the player set on the section's bass
      sound, and mostly that is simply held. Sparse drums usually get a lower
      one, held low or opening from low over the section; a full section now
@@ -950,7 +957,7 @@ function arrange(song, seed) {
     // another drum takes over the snare's rhythm
     if (on.includes(1) && !(sc.mute && sc.mute.lanes.includes(1)) && chance(rng, 0.12)) sc.swap = { from: 1, to: pick(rng, [2, RIM, COW]) };
     // one or two drums play the other beat's rhythm, as long as no kick lands on a snare
-    if (twoBeats && lanes && chance(rng, 0.25)) {
+    if (twoBeats && lanes && chance(rng, 0.45)) {
       const other = song.beats[sc.beat === 'a' ? 'b' : 'a'], same = (l) => { for (let i = 0; i < 32; i++) if (isHit(lanes[l][i % lanes[l].length]) !== isHit(other[l][i % other[l].length])) return false; return true; };
       const group = (l) => (l === HAT ? [HAT, OPEN] : [l]); // the hats move together: they share their steps
       const clash = (ls) => { const src = (l) => (ls.includes(l) ? other : lanes)[l]; for (let i = 0; i < 32; i++) if (isHit(src(0)[i % src(0).length]) && isHit(src(1)[i % src(1).length])) return true; return false; };
@@ -962,9 +969,9 @@ function arrange(song, seed) {
     if (!sc.line) return;
     // a bar made of two lines: the start of this one, the rest of another
     const others = madeLines(song).filter((l) => l !== sc.line);
-    if (others.length && chance(rng, 0.15)) sc.splice = { line: pick(rng, others), at: pick(rng, [4, 8, 8, 12]) };
+    if (others.length && BS >= 8 && chance(rng, 0.3)) sc.splice = { line: pick(rng, others), at: chance(rng, 0.4) ? Math.min(8, BS - 4) : rint(rng, 4, BS - 4) }; // any cut that leaves each line four steps or more
     // a few steps of the line, from anywhere in it that has two notes, looped against the bar
-    if (chance(rng, 0.2)) {
+    if (chance(rng, 0.35)) {
       const cells = sectionCells(song, sc), len = pick(rng, [3, 4, 5, 6, 7, 8]), from = [];
       for (let a = 0; a + len <= BS; a++) if (cells.slice(a, a + len).filter(isHit).length >= 2) from.push(a);
       if (from.length) sc.chunk = { from: pick(rng, from), len };
@@ -1001,6 +1008,14 @@ function arrange(song, seed) {
   return S;
 }
 const arrBars = (arr) => (arr || []).reduce((a, s) => a + s.bars, 0);
+/* a drum's sound with less of it: less drive, a shorter decay, a duller tone, each by its own amount (0 to 1) */
+function lowVoice(P, low) {
+  const o = Object.assign({}, P);
+  if (low.drive) o.drive = P.drive * (1 - low.drive);
+  if (low.decay) o.decay = P.decay * (1 - 0.55 * low.decay);
+  if (low.tone) o.tone = P.tone * (1 - 0.6 * low.tone);
+  return o;
+}
 /* between the two sounds: every setting moves, the waveform included */
 function morph(a, b, m) {
   if (!b || !(m > 0)) return a;
@@ -1024,12 +1039,10 @@ function sceneFor(song, card, listen) {
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
   if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = 4 * voiceBars(song); } // four turns of the phrase, to hear which are spoken
   // a card for one bar of a beat loops that bar alone
-  if (id === 'beat2' || id === 'beatB2') { sc.bars = 1; sc.shift = 16; }
   if (id === 'editBeat' && t.fill == null) { sc.bars = 1; sc.shift = 16 * (t.bar || 0); }
   // the bass sound with no bassline yet: two notes, an octave apart, in time with the loop
   if ((id === 'bass' || id === 'bassAlt') && !hasLine(song, sc.line)) sc.demo = true;
   if (id === 'bassAlt') sc.bass = 1;
-  if (id === 'kitAlt') sc.kit = 1;
   if (id === 'delay' || id === 'editLine') sc.echo = 1; // the echo at its most, to set it by
   return sc;
 }
@@ -1060,7 +1073,7 @@ function planSong(song, opts = {}) {
       const hats = [], other = sc.borrow ? song.beats[sc.beat === 'a' ? 'b' : 'a'] : null, swap = sc.swap;
       lanes.forEach((own, li) => {
         const lane = other && sc.borrow.includes(li) ? other[li] : own;
-        const A = song.kit.voices[li], B = song.kitAlt ? song.kitAlt.voices[li] : null;
+        const A = song.kit.voices[li], B = sc.low ? lowVoice(A, sc.low) : null;
         for (let i = 0; i < n; i++) {
           const bar = Math.floor(i / BS), j = i % BS, fl = fillAt[bar];
           if (fl && fl.only) { if (!fl.only.includes(li)) continue; }
@@ -1070,7 +1083,7 @@ function planSong(song, opts = {}) {
           if (!isHit(st)) continue;
           if (swap && !fl && li === swap.to) continue; // its own rhythm makes way for the snare's
           const ev = { t: at(i), track: 'drums', lane: li, v: st.v, P: morph(A, B, B ? rampAt(sc.kit, i / n) || 0 : 0) };
-          if (swap && !fl && li === swap.from) { const TA = song.kit.voices[swap.to], TB = song.kitAlt ? song.kitAlt.voices[swap.to] : null; ev.lane = swap.to; ev.P = morph(TA, TB, TB ? rampAt(sc.kit, i / n) || 0 : 0); }
+          if (swap && !fl && li === swap.from) { const TA = song.kit.voices[swap.to], TB = sc.low ? lowVoice(TA, sc.low) : null; ev.lane = swap.to; ev.P = morph(TA, TB, TB ? rampAt(sc.kit, i / n) || 0 : 0); }
           if (li === HAT || li === OPEN) { const h = hatFeel(song.hats, j, sc.hats); ev.v = Math.max(0.05, st.v * h.v); ev.len = h.len; }
           events.push(ev);
           if (li === HAT || li === OPEN) hats.push(ev);
@@ -1156,10 +1169,12 @@ function noiseBuffer(ctx) {
   return b;
 }
 const CURVES = new Map();
+/* how hard the curve bends: gentle at first, then a great deal */
+const driveK = (a) => 1 + 30 * a + 110 * a * a;
 function driveCurve(amt) {
   const key = Math.round(clamp(amt, 0, 1) * 40);
   if (CURVES.has(key)) return CURVES.get(key);
-  const n = 1024, c = new Float32Array(n), k = 1 + key / 40 * 30;
+  const n = 1024, c = new Float32Array(n), k = driveK(key / 40);
   for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); }
   CURVES.set(key, c);
   return c;
@@ -1167,7 +1182,7 @@ function driveCurve(amt) {
 /* how much louder the curve makes a signal that peaks around `x`: drive is
    turned down by this, so more drive is more dirt and not more level */
 function driveGain(amt, x) {
-  const k = 1 + Math.round(clamp(amt, 0, 1) * 40) / 40 * 30;
+  const k = driveK(Math.round(clamp(amt, 0, 1) * 40) / 40);
   return Math.tanh(k * x) / Math.tanh(k) / x;
 }
 /* what the driven signal is turned down by: most of that gain, not all of
@@ -1229,7 +1244,7 @@ class Engine {
     for (const id of TRACKS) this.set(id, this.opts.only && this.opts.only !== id ? 0 : song.levels[id].level, song.levels[id].pan);
   }
   /* let what sounds from `t` for a couple of steps into the tail, to echo away */
-  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step * 3, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
+  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step * 2, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;
@@ -1498,7 +1513,7 @@ const voxIsVowel = (ph) => !!VOX_PHONES[ph] && (VOX_PHONES[ph].kind === 'vowel' 
 
 /* words the rules get wrong */
 const VOX_WORDS = (() => {
-  const src = 'a:AX|the:DH AX|i:AY|you:Y UW|your:Y AO R|to:T UW|do:D UW|of:AH V|is:IH Z|was:W AH Z|are:AA R|we:W IY|me:M IY|he:HH IY|she:SH IY|be:B IY|my:M AY|by:B AY|no:N OW|go:G OW|so:S OW|one:W AH N|two:T UW|three:TH R IY|four:F AO R|five:F AY V|six:S IH K S|seven:S EH V AX N|eight:EY T|nine:N AY N|ten:T EH N|zero:Z IY R OW|' +
+  const src = 'yes:Y EH S|yeah:Y AE|a:AX|the:DH AX|i:AY|you:Y UW|your:Y AO R|to:T UW|do:D UW|of:AH V|is:IH Z|was:W AH Z|are:AA R|we:W IY|me:M IY|he:HH IY|she:SH IY|be:B IY|my:M AY|by:B AY|no:N OW|go:G OW|so:S OW|one:W AH N|two:T UW|three:TH R IY|four:F AO R|five:F AY V|six:S IH K S|seven:S EH V AX N|eight:EY T|nine:N AY N|ten:T EH N|zero:Z IY R OW|' +
     'acid:AE S IH D|body:B AA D IY|music:M Y UW Z IH K|house:HH AW S|move:M UW V|love:L AH V|come:K AH M|some:S AH M|what:W AH T|who:HH UW|where:W EH R|there:DH EH R|their:DH EH R|they:DH EY|have:HH AE V|give:G IH V|get:G EH T|live:L IH V|said:S EH D|says:S EH Z|does:D AH Z|done:D AH N|gone:G AO N|been:B IH N|people:P IY P AX L|everybody:EH V R IY B AA D IY|every:EH V R IY|control:K AX N T R OW L|future:F Y UW CH ER|machine:M AX SH IY N|' +
     'into:IH N T UW|only:OW N L IY|over:OW V ER|other:AH DH ER|another:AX N AH DH ER|mother:M AH DH ER|brother:B R AH DH ER|world:W ER L D|work:W ER K|word:W ER D|want:W AA N T|water:W AO T ER|listen:L IH S AX N|again:AX G EH N|against:AX G EH N S T|any:EH N IY|many:M EH N IY|friend:F R EH N D|heart:HH AA R T|eye:AY|eyes:AY Z|blood:B L AH D|door:D AO R|floor:F L AO R|sure:SH UH R|sugar:SH UH G ER|woman:W UH M AX N|women:W IH M IH N|could:K UH D|would:W UH D|should:SH UH D|put:P UH T|push:P UH SH|pull:P UH L|full:F UH L|good:G UH D|look:L UH K|book:B UH K|' +
     'through:TH R UW|though:DH OW|thought:TH AO T|enough:IH N AH F|rough:R AH F|laugh:L AE F|dance:D AE N S|tonight:T AX N AY T|together:T AX G EH DH ER|forever:F ER EH V ER|never:N EH V ER|ever:EH V ER|even:IY V AX N|open:OW P AX N|system:S IH S T AX M|rhythm:R IH DH AX M|techno:T EH K N OW|radio:R EY D IY OW|video:V IH D IY OW|energy:EH N ER JH IY|electric:IH L EH K T R IH K|robot:R OW B AA T|human:HH Y UW M AX N|computer:K AX M P Y UW T ER|ecstasy:EH K S T AX S IY|dj:D IY JH EY|ok:OW K EY|tb:T IY B IY|bpm:B IY P IY EH M|' +
@@ -1553,7 +1568,7 @@ function voxWord(w) {
   if (w.length > 3 && w.endsWith('ed') && !w.endsWith('eed')) { const p = VOX_WORDS[w.slice(0, -1)] ? VOX_WORDS[w.slice(0, -1)].slice() : base(w.slice(0, -2)), l = p[p.length - 1]; return p.concat(l === 'T' || l === 'D' ? ['IH', 'D'] : [voiced(p) ? 'D' : 'T']); }
   if (w.length > 3 && /[cg]es$/.test(w)) return voxWord(w.slice(0, -1)).concat(['IH', 'Z']);
   if (w.length > 3 && /(s|z|sh|ch|x)es$/.test(w)) return voxWord(w.slice(0, -2)).concat(['IH', 'Z']);
-  if (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is')) { const p = voxWord(w.slice(0, -1)); return p.concat([voiced(p) ? 'Z' : 'S']); }
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is')) { const p = voxWord(w.slice(0, -1)); return p.concat([voiced(p) ? 'Z' : 'S']); }
   return voxSpell(w);
 }
 function voxPhonemes(text) {
@@ -1601,6 +1616,6 @@ if (typeof module !== "undefined") module.exports = {
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
-  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, tapBeat, pongLine, morseCode, voiceBars, voiceTurns, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
+  METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, lowVoice, pongLine, morseCode, voiceBars, voiceTurns, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
   arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

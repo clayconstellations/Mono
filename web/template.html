@@ -168,6 +168,10 @@ header .cap { width: 42px; height: 38px; flex: none; }
   width: 100%; max-width: 360px; height: 64px; border-radius: 12px; border: 1.5px solid var(--edge); background: var(--well);
   color: var(--ink); text-align: center; font: 700 24px/1 var(--font-head); letter-spacing: .06em; box-shadow: inset 0 2px 0 rgba(0,0,0,.12);
 }
+.namefield.typed, .gates.say .cap span, .card.map h2 { text-transform: uppercase; }
+.turnlabel { display: block; margin-top: 7px; font: 700 9.5px/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: left; }
+.footmid { display: grid; place-items: center; }
+.cap.again { width: 44px; height: 40px; }
 .namefield.typed { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 10px; overflow: hidden; white-space: pre; cursor: text; outline: none; height: clamp(46px, 8vh, 64px); flex: none; }
 .namefield.typed.small { font-size: 18px; letter-spacing: .03em; }
 .namefield.typed.tiny { font-size: 13px; letter-spacing: .01em; }
@@ -269,7 +273,7 @@ header .cap { width: 42px; height: 38px; flex: none; }
 .seq.veiled.drain .sliders > * { visibility: visible; animation: fadein .3s ease-out both; }
 .seq.veiled.drain .sliders canvas.slosh { animation: none; }
 @keyframes fadein { from { opacity: 0; } }
-.turns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+.turns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
 .cap.turn { height: clamp(22px, 3.6vh, 30px); border-radius: 5px; color: var(--muted); font: 700 11px/1 var(--font-mono); }
 .cap.turn.lit { color: var(--on-ink); }
 .sheet .cap.what { width: 76px; height: 70px; display: grid; gap: 4px; align-content: center; justify-items: center; }
@@ -320,8 +324,11 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .knobgrid.mini .knob-value { font-size: 9.5px; }
 .keys .cap.wide { min-width: 84px; height: 48px; }
 .mapbody { display: grid; gap: 12px; align-content: start; min-height: 0; padding-top: 6px; }
-.arr { display: flex; gap: 3px; height: 58px; }
-.arrsec { flex: 1 1 0; min-width: 0; border-radius: 7px; border: 1.5px solid var(--edge); background: var(--well); color: var(--ink); display: grid; grid-template-rows: 1fr 1fr 5px; justify-items: center; align-items: center; padding: 3px 0 4px; cursor: pointer; font: 700 11px/1 var(--font-head); }
+.arr { display: flex; gap: 3px; height: clamp(96px, 19vh, 150px); position: relative; }
+.arr .playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--now); border-radius: 1px; pointer-events: none; display: none; }
+.arrsec > span { display: flex; gap: 4px; justify-content: center; }
+.arrsec canvas { width: 100%; height: 100%; min-height: 0; display: block; }
+.arrsec { flex: 1 1 0; min-width: 0; border-radius: 7px; border: 1.5px solid var(--edge); background: var(--well); color: var(--ink); display: grid; grid-template-rows: 14px minmax(0, 1fr); justify-items: stretch; align-items: center; padding: 3px 2px 3px; overflow: hidden; cursor: pointer; font: 700 11px/1 var(--font-head); }
 .arrsec b { color: var(--c-rhythm); } .arrsec i { font-style: normal; color: var(--c-pitch); }
 .arrsec u { width: 70%; height: 3px; border-radius: 2px; text-decoration: none; }
 .arrsec u.sw { background: linear-gradient(90deg, transparent, var(--c-movement)); }
@@ -367,8 +374,8 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 /* ---------- strip: listen to the song, and the path of cards ---------- */
 .strip { display: grid; gap: 7px; }
 .tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.trk { display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px 20px; gap: 3px; align-items: center; height: 30px; padding: 0 3px 0 5px; border-radius: 8px; border: 1.5px solid var(--edge); background: var(--well); }
-.trk b { font: 700 11px/1 var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); overflow: hidden; }
+.trk { display: grid; grid-template-columns: 40px 26px 26px; grid-template-rows: 13px 40px; column-gap: 8px; row-gap: 2px; justify-content: center; align-items: center; height: 64px; padding: 4px 6px; border-radius: 8px; border: 1.5px solid var(--edge); background: var(--well); }
+.trk b { grid-column: 1 / -1; text-align: center; font: 700 11px/1 var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); overflow: hidden; }
 .trk.has b { color: var(--ink); }
 .trk.target { border-color: var(--hold); }
 .vol { position: relative; height: 22px; margin: 0 3px; border-radius: 6px; background: var(--track); overflow: hidden; touch-action: none; cursor: ew-resize; outline: none; }
@@ -376,7 +383,9 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .vol:focus-visible { box-shadow: 0 0 0 2px var(--hold); }
 .arrsec s.hd { position: absolute; left: 0; top: 0; height: 3px; background: var(--c-rhythm); opacity: .5; border-radius: 6px 0 0 0; text-decoration: none; }
 .arrsec i.mt { opacity: .45; }
-.trk .cap.ms { width: 20px; height: 22px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); }
+.trk .knob { --kd: 40px; gap: 0; }
+.trk .knob .knob-value, .trk .knob .knob-label { display: none; }
+.trk .cap.ms { width: 26px; height: 30px; border-radius: 5px; font: 700 10px/1 var(--font-head); padding: 0; box-shadow: 0.25px 0.5px 0 var(--shadow), 0.5px 1px 0 var(--shadow), 0.75px 1.5px 0 var(--shadow), 1px 2px 0 var(--shadow); }
 .secs { display: flex; gap: 6px; height: 40px; }
 .sec {
   flex: 0 1 64px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: var(--well); padding: 4px 5px;
@@ -442,8 +451,6 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 
   <footer class="strip">
     <div class="tracks" id="tracks" aria-label="Tracks"></div>
-    <div class="secs" id="secs" aria-label="Sections"></div>
-    <div class="path" id="path" aria-label="Path"></div>
   </footer>
 </main>
 

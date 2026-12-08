@@ -24,12 +24,13 @@ function until(s, id, n = 100) {
   return null;
 }
 
-test('the plan: 21 points, dark scales only, no section names, no offered tempos', () => {
+test('the plan: 16 points, dark scales only, no section names, no offered tempos', () => {
   const p = c.newSong(1).plan;
-  assert.strictEqual(p.length, 21);
+  assert.strictEqual(p.length, 16);
+  assert.ok(!p.some((x) => ['kitAlt', 'beat2', 'beatB2', 'line3'].includes(x.task)) && p.filter((x) => x.task === 'fill').length === 1, 'one kit, two one-bar beats, one fill, two lines');
   assert.ok(!p.some((x) => x.task === 'hats' || x.task === 'sweep'), 'the hats are a knob on the drum sounds card; the filter is the arranger\'s');
   assert.ok(!p.some((x) => x.task === 'feel' || x.task === 'transpose'), 'accents and slides are on the line cards; no transpose card');
-  for (const t of ['kit', 'kitAlt', 'bass', 'bassAlt', 'beat', 'beat2', 'beatB', 'beatB2', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
+  for (const t of ['kit', 'bass', 'bassAlt', 'beat', 'beatB', 'line', 'line2', 'delay', 'master']) assert.ok(p.some((x) => x.task === t), t);
   assert.ok(!p.some((x) => ['order', 'variation', 'sparse', 'busy', 'drop', 'perc', 'locks', 'lfo', 'dynamics', 'octaves', 'swing', 'levels'].includes(x.task)));
   assert.deepStrictEqual(c.DRUM_LANES, ['kick', 'snare', 'clap', 'rim', 'hat', 'open', 'cow', 'tom']);
   for (let seed = 1; seed < 80; seed++) { const ks = c.genKeys(c.rngFrom(seed)); assert.strictEqual(new Set(ks.map((k) => k.scale)).size, 4, 'four different scales'); }
@@ -55,10 +56,7 @@ test('order of cards: key before any line, edits after what they edit', () => {
       const t = card.task;
       if (['line', 'line2', 'line3'].includes(t)) assert.ok(seen.includes('key'), 'key first');
       if (['beat2', 'beatB', 'beatB2', 'fill', 'dynamics'].includes(t)) assert.ok(seen.includes('beat'));
-      if (t === 'beatB') assert.ok(seen.includes('beat2'));
-      if (t === 'beatB2') assert.ok(seen.includes('beatB'));
       if (t === 'line2' || t === 'drive' || t === 'delay') assert.ok(seen.includes('line'));
-      if (t === 'line3') assert.ok(seen.includes('line2'));
       if (prev === t) assert.ok(c.readyPoints(s).length <= 2, 'never the same task twice in a row while others are ready');
       prev = t; seen.push(t);
     });
@@ -96,30 +94,17 @@ test('an untouched card changes nothing and settles as skipped', () => {
   }
 });
 
-test('two beats, each one bar with a second bar that opens as a copy and loops alone', () => {
+test('two beats, each one bar; the second starts empty', () => {
   const s = c.newSong(11);
   until(s, 'beat');
   assert.strictEqual(s.current.given[0].length, 16);
   c.complete(s, c.defaultResult(s.current));
-  const b2 = until(s, 'beat2');
-  assert.deepStrictEqual(b2.given, c.barOf(s.beats.a, 0));
-  c.complete(s, c.defaultResult(b2));
-  assert.strictEqual(s.beats.a[0].length, 32);
+  assert.strictEqual(s.beats.a[0].length, 16);
   const bb = until(s, 'beatB');
   assert.strictEqual(c.lanesHits(bb.given), 0, 'the second beat starts empty');
   c.complete(s, c.defaultResult(bb));
-  assert.ok(c.hasBeat(s, 'b'));
-  // a second-bar card loops only that bar; the first-bar card of a two-bar beat loops the whole beat
-  s.current = null;
-  s.beats.a[1][16 + 3] = { v: 0.33 }; s.beats.a[1][3] = null;
-  const b2again = c.openTask(s, 'beat2', { beat: 'a' }), sc = c.sceneFor(s, b2again);
-  assert.strictEqual(sc.bars, 1); assert.strictEqual(sc.shift, 16);
-  const plan = c.planSong(s, { sections: [sc] });
-  assert.ok(Math.abs(plan.length - 16 * c.stepDur(s.tempo)) < 1e-9);
-  assert.ok(plan.events.some((e) => e.lane === 1 && e.v === 0.33), 'it plays bar two');
-  c.skip(s);
-  assert.strictEqual(c.sceneFor(s, c.openTask(s, 'editBeat', { beat: 'a', bar: 1 })).shift, 16); c.skip(s);
-  assert.strictEqual(c.sceneFor(s, c.openTask(s, 'beat', { beat: 'a' })).bars, 2);
+  assert.ok(c.hasBeat(s, 'b') && s.beats.b[0].length === 16);
+  assert.strictEqual(c.sceneFor(s, c.openTask(s, 'beat', { beat: 'a' })).bars, 1);
 });
 
 test('the hats: a pattern for their level and length, chosen on the drum sounds card', () => {
@@ -348,14 +333,14 @@ test('variations the arranger makes of the loops', () => {
         for (let i = 0; i < 32; i++) assert.ok(!(c.isHit(src(0)[i % src(0).length]) && c.isHit(src(1)[i % src(1).length])), 'no kick on a snare');
       }
       const cells = c.sectionCells(t, sc), notes = cells ? cells.map((x, i) => (c.isHit(x) ? i : -1)).filter((i) => i >= 0) : [];
-      if (sc.splice) { n.splice++; assert.ok(sc.line && sc.splice.line !== sc.line && c.hasLine(t, sc.splice.line) && [4, 8, 12].includes(sc.splice.at)); }
+      if (sc.splice) { n.splice++; assert.ok(sc.line && sc.splice.line !== sc.line && c.hasLine(t, sc.splice.line) && sc.splice.at >= 4 && sc.splice.at <= 12); }
       if (sc.sparse) { n.sparse++; assert.ok(sc.sparse.length >= 2 && sc.sparse.length <= 4 && sc.sparse.every((i) => notes.includes(i)) && !sc.sparse.includes(notes[0]), 'the first note stays'); }
       if (sc.climb) { n.climb++; assert.ok(sc.climb.by >= 2 && sc.climb.by <= (sc.climb.chromatic ? 12 : 7) && sc.climb.stages >= 2 && [0, 0.5, (sc.bars - 1) / sc.bars].includes(sc.climb.start) && (sc.role === 'lift' || c.isRamp(sc.sweep) || c.isRamp(sc.drive))); }
       if (sc.lastDrop) { n.lastDrop++; assert.ok(idx < arr.length - 1 && sc.lastDrop.length <= Math.max(1, notes.length * 0.6) && sc.lastDrop.every((i) => notes.includes(i))); }
     });
   }
   const near = (got, of, p) => assert.ok(Math.abs(got / of - p) < p * 0.45 + 0.02, `${got}/${of} is not near ${p}`);
-  near(n.borrow, n.two, 0.25); near(n.splice, n.lined, 0.15); near(n.sparse, n.lined, 0.33); near(n.lastDrop, n.ends, 0.07);
+  near(n.borrow, n.two, 0.45); near(n.splice, n.lined, 0.3); near(n.sparse, n.lined, 0.33); near(n.lastDrop, n.ends, 0.07);
   assert.ok(n.swap > 20 && n.swap / n.secs < 0.14 && n.climb > 3, `swap ${n.swap}, climb ${n.climb}`);
 });
 
@@ -424,17 +409,26 @@ test('sounds: all drums on one card, shared hats, a second kit and bass that the
   const half = c.morph({ wave: 'saw', cutoff: 0.2 }, { wave: 'square', cutoff: 0.6 }, 0.25);
   assert.ok(half.wave === 'saw' && Math.abs(half.cutoff - 0.3) < 1e-9);
   assert.strictEqual(c.morph({ wave: 'saw', cutoff: 0.2 }, { wave: 'square', cutoff: 0.6 }, 0.75).wave, 'square');
-  let ramps = 0, holds = 0;
+  let ramps = 0, holds = 0, lows = 0, secs = 0, rise = 0;
   for (let seed = 1; seed <= 20; seed++) {
     const t = playThrough(seed);
-    assert.ok(t.acidAlt && t.kitAlt);
-    assert.ok(t.arr.some((sc) => sc.bass != null) && t.arr.some((sc) => sc.kit != null), 'both second sounds are used');
-    for (const sc of t.arr) for (const key of ['bass', 'kit']) if (sc[key] != null) { if (typeof sc[key] === 'number') holds++; else ramps++; }
+    assert.ok(t.acidAlt && !('kitAlt' in t));
+    assert.ok(t.arr.some((sc) => sc.bass != null), 'the second bass sound is used');
+    for (const sc of t.arr) if (sc.bass != null) { if (typeof sc.bass === 'number') holds++; else ramps++; }
     const ev = c.planSong(t).events;
     assert.ok(ev.some((e) => e.track === 'bass' && e.P.res !== t.acid.res), 'the second bass sound is heard');
-    assert.ok(ev.some((e) => e.track === 'drums' && e.P.tune !== t.kit.voices[e.lane].tune), 'the second kit is heard');
+    // the drums as set are the most there is: a section can only have less of them
+    for (let k = 1; k <= 10; k++) for (const sc of c.arrange(t, seed * 50 + k)) {
+      secs++;
+      if (sc.kit == null) { assert.ok(!sc.low); continue; }
+      lows++; if (c.isRamp(sc.kit)) { rise++; assert.ok(sc.kit.from === 1 && sc.kit.to === 0); }
+      assert.ok(sc.role !== 'peak' && sc.low && Object.keys(sc.low).length >= 1 && Object.keys(sc.low).every((x) => ['drive', 'decay', 'tone'].includes(x) && sc.low[x] >= 0.35 && sc.low[x] <= 1));
+    }
+    for (const e of ev) if (e.track === 'drums') { const P = t.kit.voices[e.lane]; assert.ok(e.P.tune === P.tune && e.P.drive <= P.drive + 1e-9 && e.P.decay <= P.decay + 1e-9 && e.P.tone <= P.tone + 1e-9); }
   }
-  assert.ok(ramps > 10 && holds > 10);
+  assert.ok(ramps > 5 && holds > 5 && lows / secs > 0.2 && lows / secs < 0.55 && rise > 0, `${lows} of ${secs}`);
+  const lv = c.lowVoice({ tune: 0.5, decay: 0.8, tone: 0.6, drive: 0.4 }, { drive: 1, tone: 0.5 });
+  assert.ok(lv.drive === 0 && lv.decay === 0.8 && Math.abs(lv.tone - 0.42) < 1e-9 && lv.tune === 0.5);
 });
 
 test('the echo is dry for most of the track: brought up over a section, then down or off', () => {
@@ -669,7 +663,7 @@ test('the arranger loops a few steps of a bassline against the bar; a climb can 
       for (const k of ['sparse', 'lastDrop']) for (const i of sc[k] || []) assert.ok(i >= sc.chunk.from && i < sc.chunk.from + sc.chunk.len);
     }
   }
-  assert.ok(chunks / lined > 0.1 && chunks / lined < 0.25, `${chunks} of ${lined}`);
+  assert.ok(chunks / lined > 0.2 && chunks / lined < 0.42, `${chunks} of ${lined}`);
   assert.ok(climbs > 20 && chrom > 0 && chrom < climbs / 2, `${chrom} of ${climbs}`);
 });
 
@@ -706,8 +700,7 @@ test('odd ways to do a card: a slosh of acid, a picture, a number in binary', ()
   const sp = c.spellLine('ab c');
   assert.deepStrictEqual(sp.slice(0, 5).map((x) => (c.isHit(x) ? x.n.s : null)), [7, 8, null, 9, 7]); assert.strictEqual(c.spellLine('123'), null);
   assert.deepStrictEqual(c.dateLine('05/12/2026').slice(0, 9).map((x) => (c.isHit(x) ? x.n.s : null)), [null, 11, 7, 8, 8, null, 8, 12, null]); assert.strictEqual(c.dateLine(''), null);
-  const taps = Array(16).fill(false); taps[0] = taps[6] = true;
-  assert.deepStrictEqual(c.tapBeat(lanes, taps)[0].map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [0, 6]); assert.ok(c.isHit(c.tapBeat(lanes, taps)[1][4]));
+  assert.ok(!c.ALTS.beat && c.voiceSyls('yes')[0].phones.join(' ') === 'Y EH S');
   const rows = Array(16).fill(null), acc = Array(16).fill(false); rows[0] = 3; rows[1] = 4.4; rows[2] = 40; acc[2] = true;
   const rally = c.pongLine(rows, acc);
   assert.strictEqual(rally.length, 16); assert.deepStrictEqual(rally.slice(0, 4).map((x) => (c.isHit(x) ? x.n.s : null)), [3, 4, c.BASS_DEGREES - 1, null]); assert.ok(c.isAccent(rally[2]) && !c.isAccent(rally[0]), 'a bounce is an accent');
