@@ -628,7 +628,15 @@ task({
 /* ---------- drawing ---------- */
 const settled = (song) => song.plan.filter((p) => p.state !== 'todo').length;
 const progress = (song) => settled(song) / song.plan.length;
-const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p }) => p.state === 'todo' && TASKS[p.task].ready(song, p.target));
+/* what can be dealt now. Two things are kept for the end, as long as anything else is ready:
+   the master is one of the last three cards, the words and the voice among the last six. */
+const LAST = { master: 3, words: 6, voice: 6 };
+function readyPoints(song) {
+  const left = song.plan.filter((p) => p.state === 'todo').length;
+  const all = song.plan.map((p, i) => ({ p, i })).filter(({ p }) => p.state === 'todo' && TASKS[p.task].ready(song, p.target));
+  const now = all.filter(({ p }) => !(LAST[p.task] && left > LAST[p.task]));
+  return now.length ? now : all;
+}
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
@@ -1244,7 +1252,7 @@ class Engine {
     for (const id of TRACKS) this.set(id, this.opts.only && this.opts.only !== id ? 0 : song.levels[id].level, song.levels[id].pan);
   }
   /* let what sounds from `t` for a couple of steps into the tail, to echo away */
-  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step * 2, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
+  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;

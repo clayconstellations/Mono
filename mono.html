@@ -78,8 +78,10 @@ button { font-family: inherit; }
 .cap:disabled { opacity: .35; cursor: default; }
 
 /* ---------- header: fixed on every card ---------- */
-header.top { display: flex; align-items: center; gap: 7px; height: 44px; }
-header .cap { width: 42px; height: 38px; flex: none; }
+header.top { display: flex; align-items: center; gap: 5px; height: 44px; }
+header .cap { width: 36px; height: 38px; flex: none; }
+header .cap:disabled { opacity: .4; }
+header .readout { width: 46px; }
 #play .ic-stop, #play.lit .ic-play { display: none; }
 #play.lit .ic-stop { display: block; }
 .readout {
@@ -325,7 +327,7 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
 .keys .cap.wide { min-width: 84px; height: 48px; }
 .mapbody { display: grid; gap: 12px; align-content: start; min-height: 0; padding-top: 6px; }
 .arr { display: flex; gap: 3px; height: clamp(96px, 19vh, 150px); position: relative; }
-.arr .playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--now); border-radius: 1px; pointer-events: none; display: none; }
+.arr .playhead { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: var(--now); border-radius: 2px; box-shadow: 0 0 0 1px var(--well); pointer-events: none; display: none; }
 .arrsec > span { display: flex; gap: 4px; justify-content: center; }
 .arrsec canvas { width: 100%; height: 100%; min-height: 0; display: block; }
 .arrsec { flex: 1 1 0; min-width: 0; border-radius: 7px; border: 1.5px solid var(--edge); background: var(--well); color: var(--ink); display: grid; grid-template-rows: 14px minmax(0, 1fr); justify-items: stretch; align-items: center; padding: 3px 2px 3px; overflow: hidden; cursor: pointer; font: 700 11px/1 var(--font-head); }
@@ -436,6 +438,12 @@ button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left
     <div id="swingOut" class="readout"><b>50</b><span>SWING</span></div>
     <div id="meterOut" class="readout"><b>4/4</b><span>TIME</span></div>
     <div class="spacer"></div>
+    <button id="undoBtn" class="cap" type="button" aria-label="Undo" title="Undo" disabled>
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10h-4"/></svg>
+    </button>
+    <button id="redoBtn" class="cap" type="button" aria-label="Redo" title="Redo" disabled>
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l4 4-4 4"/><path d="M20 9H10a5 5 0 0 0 0 10h4"/></svg>
+    </button>
     <button id="exportBtn" class="cap" type="button" aria-label="Export" title="Export">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M7 9l5-5 5 5M5 19.5h14"/></svg>
     </button>
@@ -1129,7 +1137,15 @@ task({
 /* ---------- drawing ---------- */
 const settled = (song) => song.plan.filter((p) => p.state !== 'todo').length;
 const progress = (song) => settled(song) / song.plan.length;
-const readyPoints = (song) => song.plan.map((p, i) => ({ p, i })).filter(({ p }) => p.state === 'todo' && TASKS[p.task].ready(song, p.target));
+/* what can be dealt now. Two things are kept for the end, as long as anything else is ready:
+   the master is one of the last three cards, the words and the voice among the last six. */
+const LAST = { master: 3, words: 6, voice: 6 };
+function readyPoints(song) {
+  const left = song.plan.filter((p) => p.state === 'todo').length;
+  const all = song.plan.map((p, i) => ({ p, i })).filter(({ p }) => p.state === 'todo' && TASKS[p.task].ready(song, p.target));
+  const now = all.filter(({ p }) => !(LAST[p.task] && left > LAST[p.task]));
+  return now.length ? now : all;
+}
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
@@ -1745,7 +1761,7 @@ class Engine {
     for (const id of TRACKS) this.set(id, this.opts.only && this.opts.only !== id ? 0 : song.levels[id].level, song.levels[id].pan);
   }
   /* let what sounds from `t` for a couple of steps into the tail, to echo away */
-  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step * 2, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
+  ringOut(t, step) { const s = this.tail; s.delay.delayTime.setValueAtTime(step, t); s.send.gain.setValueAtTime(1, t); s.send.gain.setTargetAtTime(0, t + step * 2, 0.01); }
   set(id, level, pan) { const c = this.chans[id]; c.out.gain.value = level; c.pan.pan.value = pan; }
   play(ev, t) {
     const dest = this.chans[ev.track].input;
@@ -2162,7 +2178,26 @@ function voxSyllables(text) {
     return null;
   }
   let saveTimer = 0;
-  function save(now) {
+  /* undo and redo: the song as it was at every change that was kept (a card's
+     edits, Done, a Reroll, the header), the card on the table included */
+  const hist = { past: [], future: [] };
+  const snap = () => JSON.stringify(song, (k, v) => (k === 'secs' ? undefined : v));
+  function histMark() {
+    if (!song) return;
+    const now = snap();
+    if (hist.past[hist.past.length - 1] === now) return;
+    hist.past.push(now); if (hist.past.length > 80) hist.past.shift();
+    hist.future = []; histKeys();
+  }
+  function histKeys() { const u = $('#undoBtn'), r = $('#redoBtn'); if (u) u.disabled = hist.past.length < 2; if (r) r.disabled = !hist.future.length; }
+  function histGo(back) {
+    if (finishing) return;
+    if (back) { if (hist.past.length < 2) return; hist.future.push(hist.past.pop()); } else { if (!hist.future.length) return; hist.past.push(hist.future.pop()); }
+    song = JSON.parse(hist.past[hist.past.length - 1]);
+    histKeys(); save(true, true); showCard(false);
+  }
+  function save(now, quiet) {
+    if (!quiet) histMark();
     clearTimeout(saveTimer);
     const go = () => {
       const text = serialize(song);
@@ -3187,7 +3222,7 @@ function voxSyllables(text) {
       for (const c of document.querySelectorAll('.arrsec')) { c.classList.toggle('now', +c.dataset.sec === sec); c.classList.toggle('held', !!listen && listen.sec === +c.dataset.sec); }
       const ph = document.querySelector('.arr .playhead'), box = sec >= 0 ? document.querySelector(`.arrsec[data-sec="${sec}"]`) : null;
       if (ph) {
-        ph.style.display = box ? '' : 'none';
+        ph.style.display = box ? 'block' : 'none';
         if (box) { const one = listen && listen.sec != null, m = one ? { t: 0 } : sched.plan.marks[sec], end = one ? sched.len : sec + 1 < sched.plan.marks.length ? sched.plan.marks[sec + 1].t : sched.plan.length; ph.style.left = (box.offsetLeft + clamp((pos - m.t) / (end - m.t), 0, 1) * box.offsetWidth) + 'px'; }
       }
     }
@@ -3255,6 +3290,7 @@ function voxSyllables(text) {
     if (Math.round(card.secs * 4) % 20 === 0) save();
   }, 250);
   function newSong2(test) {
+    hist.past = []; hist.future = [];
     song = newSong((Math.random() * 4294967295) >>> 0);
     song.created = Date.now();
     listen = null; mon.mute = {}; mon.solo = {};
@@ -3264,6 +3300,7 @@ function voxSyllables(text) {
     showCard(true);
     if (!playing) start();
   }
+  $('#undoBtn').addEventListener('click', () => histGo(true)); $('#redoBtn').addEventListener('click', () => histGo(false));
   $('#menuBtn').addEventListener('click', () => $('#menu').classList.add('open'));
   $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').classList.remove('open'); });
   $('#newOpen').addEventListener('click', () => newSong2(false));
@@ -3297,6 +3334,7 @@ function voxSyllables(text) {
   /* ---------- start: resume exactly where the song was, mid-card included ---------- */
   (async () => {
     song = await initStore();
+    setTimeout(histMark, 0);
     if (!song) { song = newSong((Math.random() * 4294967295) >>> 0); song.created = Date.now(); }
     if (!song.current && !song.ended) { if (song.test) nextTest(song); if (!song.current) deal(song); }
     save();

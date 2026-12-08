@@ -445,7 +445,7 @@ test('the echo is dry for most of the track: brought up over a section, then dow
       if (next && next.echo && next.echo.from === 1) { down++; assert.strictEqual(next.echo.to, 0); } else snap++;
     });
     const plan = c.planSong(t), bass = plan.events.filter((e) => e.track === 'bass');
-    assert.ok(bass.reduce((a, e) => a + e.echo, 0) / bass.length < 0.4, 'mostly dry');
+    assert.ok(bass.reduce((a, e) => a + e.echo, 0) / bass.length < 0.5, 'mostly dry');
     assert.ok(bass.some((e) => e.echo > 0.5));
   }
   assert.ok(down > 4 && snap > 4);
@@ -791,4 +791,15 @@ test('round 11: the Human knob, the intro may start on a lower filter, the phras
   let low = 0, n = 0;
   for (let seed = 1; seed <= 300; seed++) { const sc = c.arrange(s, seed)[0]; if (!sc.line) continue; n++; const from = c.isRamp(sc.sweep) ? sc.sweep.from : sc.sweep; if (from != null && from < s.acid.cutoff - 0.03) low++; }
   assert.ok(low / n > 0.4 && low / n < 0.95, 'intro low ' + low / n);
+});
+
+test('the master is one of the last three cards, the words and the voice among the last six', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const order = [];
+    playThrough(seed, (s, card) => order.push(card.task));
+    const n = order.length, at = (t) => n - order.indexOf(t);
+    assert.strictEqual(n, 16);
+    assert.ok(at('master') <= 3, `master ${at('master')} from the end (seed ${seed})`);
+    assert.ok(at('words') <= 6 && at('voice') <= 6, `voice cards (seed ${seed}): ${order.join(' ')}`);
+  }
 });

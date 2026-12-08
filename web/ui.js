@@ -52,7 +52,26 @@
     return null;
   }
   let saveTimer = 0;
-  function save(now) {
+  /* undo and redo: the song as it was at every change that was kept (a card's
+     edits, Done, a Reroll, the header), the card on the table included */
+  const hist = { past: [], future: [] };
+  const snap = () => JSON.stringify(song, (k, v) => (k === 'secs' ? undefined : v));
+  function histMark() {
+    if (!song) return;
+    const now = snap();
+    if (hist.past[hist.past.length - 1] === now) return;
+    hist.past.push(now); if (hist.past.length > 80) hist.past.shift();
+    hist.future = []; histKeys();
+  }
+  function histKeys() { const u = $('#undoBtn'), r = $('#redoBtn'); if (u) u.disabled = hist.past.length < 2; if (r) r.disabled = !hist.future.length; }
+  function histGo(back) {
+    if (finishing) return;
+    if (back) { if (hist.past.length < 2) return; hist.future.push(hist.past.pop()); } else { if (!hist.future.length) return; hist.past.push(hist.future.pop()); }
+    song = JSON.parse(hist.past[hist.past.length - 1]);
+    histKeys(); save(true, true); showCard(false);
+  }
+  function save(now, quiet) {
+    if (!quiet) histMark();
     clearTimeout(saveTimer);
     const go = () => {
       const text = serialize(song);
@@ -1077,7 +1096,7 @@
       for (const c of document.querySelectorAll('.arrsec')) { c.classList.toggle('now', +c.dataset.sec === sec); c.classList.toggle('held', !!listen && listen.sec === +c.dataset.sec); }
       const ph = document.querySelector('.arr .playhead'), box = sec >= 0 ? document.querySelector(`.arrsec[data-sec="${sec}"]`) : null;
       if (ph) {
-        ph.style.display = box ? '' : 'none';
+        ph.style.display = box ? 'block' : 'none';
         if (box) { const one = listen && listen.sec != null, m = one ? { t: 0 } : sched.plan.marks[sec], end = one ? sched.len : sec + 1 < sched.plan.marks.length ? sched.plan.marks[sec + 1].t : sched.plan.length; ph.style.left = (box.offsetLeft + clamp((pos - m.t) / (end - m.t), 0, 1) * box.offsetWidth) + 'px'; }
       }
     }
@@ -1145,6 +1164,7 @@
     if (Math.round(card.secs * 4) % 20 === 0) save();
   }, 250);
   function newSong2(test) {
+    hist.past = []; hist.future = [];
     song = newSong((Math.random() * 4294967295) >>> 0);
     song.created = Date.now();
     listen = null; mon.mute = {}; mon.solo = {};
@@ -1154,6 +1174,7 @@
     showCard(true);
     if (!playing) start();
   }
+  $('#undoBtn').addEventListener('click', () => histGo(true)); $('#redoBtn').addEventListener('click', () => histGo(false));
   $('#menuBtn').addEventListener('click', () => $('#menu').classList.add('open'));
   $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').classList.remove('open'); });
   $('#newOpen').addEventListener('click', () => newSong2(false));
@@ -1187,6 +1208,7 @@
   /* ---------- start: resume exactly where the song was, mid-card included ---------- */
   (async () => {
     song = await initStore();
+    setTimeout(histMark, 0);
     if (!song) { song = newSong((Math.random() * 4294967295) >>> 0); song.created = Date.now(); }
     if (!song.current && !song.ended) { if (song.test) nextTest(song); if (!song.current) deal(song); }
     save();
