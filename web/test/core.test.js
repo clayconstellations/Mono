@@ -204,6 +204,11 @@ test('drop-outs are the arranger\'s: voices out for a section, part of a bar at 
   const bareFill = (fill) => c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: null, fills: [{ bar: 1, fill }] }] }).events.filter((e) => e.t >= 16 * c.stepDur(s.tempo) - 1e-6);
   assert.ok(bareFill('kick').length === 16 && bareFill('kick').every((e) => e.lane === 0));
   assert.ok(bareFill('hats').length === 16 && bareFill('hats').every((e) => e.lane === c.HAT));
+  // only a fill's last steps: the beat plays until then
+  const tail = c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: null, fills: [{ bar: 1, fill: 0, last: 6 }] }] }).events.filter((e) => e.lane === 0 && e.t >= 16 * c.stepDur(s.tempo) - 1e-6);
+  assert.strictEqual(tail.length, 11, 'ten steps of the beat, then the fill (one kick, on its last step)');
+  const bareTail = c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: null, fills: [{ bar: 1, fill: 'kick', last: 4 }] }] }).events.filter((e) => e.t >= 16 * c.stepDur(s.tempo) - 1e-6);
+  assert.strictEqual(bareTail.filter((e) => e.lane === c.HAT).length, 12, 'the hats play until the kick-only fill starts');
   // a drop-out can land on a fill
   assert.strictEqual(kicks({ fills: [{ bar: 1, fill: 0 }], cuts: [{ bar: 1, from: 12, len: 4, lanes: 'all' }] }).length, 16);
   const cut = kicks({ cuts: [{ bar: 1, from: 4, len: 8, lanes: 'all' }] });
@@ -213,7 +218,7 @@ test('drop-outs are the arranger\'s: voices out for a section, part of a bar at 
   const hatsOnly = c.planSong(s, { sections: [{ bars: 2, beat: 'a', line: null, cuts: [{ bar: 1, from: 0, len: 4, lanes: [c.HAT] }] }] }).events;
   assert.strictEqual(hatsOnly.filter((e) => e.lane === 0).length, 32);
   assert.strictEqual(hatsOnly.filter((e) => e.lane === c.HAT).length, 28);
-  let muted = 0, low = 0, lowMuted = 0, cuts = 0, fills = 0, mid = 0, onFill = 0, bare = 0, secs = 0, introLines = 0;
+  let muted = 0, low = 0, lowMuted = 0, cuts = 0, fills = 0, mid = 0, tails = 0, onFill = 0, bare = 0, secs = 0, introLines = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const t = playThrough(seed);
     const out = (sc) => (sc && sc.mute ? sc.mute.lanes.length : 0) + (sc && sc.hold ? sc.hold.lanes.length : 0);
@@ -226,6 +231,7 @@ test('drop-outs are the arranger\'s: voices out for a section, part of a bar at 
       if (k === 0) { if (sc.line) introLines++; if (sc.mute) assert.ok(sc.mute.lanes.length <= Math.max(1, Math.floor(on.length / 2)), 'the intro keeps at least half its drums'); }
       for (const f of sc.fills || []) {
         fills++; if (f.bar !== sc.bars - 1) mid++;
+        if (f.last != null) { tails++; assert.ok(Number.isInteger(f.last) && f.last >= 4 && f.last <= 10); }
         assert.strictEqual((f.bar + 1) % 4, 0, 'fills only on the fourth bar of a four-bar cycle');
         if (typeof f.fill === 'string') { bare++; assert.ok(['kick', 'hats'].includes(f.fill)); assert.ok(!(f.bar === sc.bars - 1 && thin(t.arr[k + 1])), 'no bare fill into a thin section'); }
         else assert.ok(t.fills[f.fill]);
@@ -241,6 +247,7 @@ test('drop-outs are the arranger\'s: voices out for a section, part of a bar at 
   }
   assert.ok(muted > 90 && cuts > 45);
   assert.ok(fills / secs > 0.7 && mid > 20 && onFill > 10 && bare > 10, `fills ${fills}, mid-section ${mid}, cut ${onFill}, kick- or hat-only ${bare}`);
+  assert.ok(tails > 0 && tails / fills > 0.05 && tails / fills < 0.3, `a small share of fills are only their last steps: ${tails} of ${fills}`);
   assert.ok(introLines >= 45, 'the intro mostly has the bassline');
 });
 
@@ -387,6 +394,7 @@ test('the bass sound with no bassline: two notes an octave apart, in the loop; a
   assert.strictEqual(evs.length, 8);
   assert.deepStrictEqual([...new Set(evs.map((e) => e.midi))].sort((a, b) => a - b), [c.degreeMidi(s.key, s.scale, 7, c.BASS_BASE), c.degreeMidi(s.key, s.scale, 14, c.BASS_BASE)]);
   assert.strictEqual(evs[1].midi - evs[0].midi, 12);
+  assert.ok(!c.isAccent(evs[0]) && c.isAccent(evs[1]), 'the upper note is accented, to hear the Accent knob by');
   c.skip(s);
   s.lines.main = c.blankCells(); s.lines.main[0] = { v: 0.7, n: { s: 7 } }; s.lines.main[1] = { v: 1, n: { s: 9 }, tie: true };
   c.openTask(s, 'bass', {});

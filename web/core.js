@@ -752,7 +752,8 @@ function deserialize(text) {
      fills        [{bar, fill}]: fills, only ever on the fourth bar of a
                   four-bar cycle. `fill` is one of the player's (an index)
                   or one the arranger makes of the beat: 'kick' (only the
-                  kick plays) or 'hats' (only the hats)
+                  kick plays) or 'hats' (only the hats); `last`: only
+                  the fill's last 4 to 10 steps play, after the beat
      mute         drum voices that sit the section out ({lanes, back}: back
                   = they return for the fills)
      hold         {lanes, bars}: drum voices that wait out the section's
@@ -803,6 +804,7 @@ function sectionCells(song, sc) {
   const cells = sc.line ? song.lines[sc.line] || song.lines.main : null, other = sc.splice ? song.lines[sc.splice.line] : null;
   return cells && other ? cells.map((c, j) => (j >= sc.splice.at ? other[j] : c)) : cells;
 }
+const TAIL_CHANCE = 0.15; // how often a fill is only its last 4 to 10 steps
 function arrange(song, seed) {
   const rng = rngFrom(seed != null ? seed : nextSeed(song)), BS = barSteps(song);
   const beat = (...pref) => pref.find((b) => hasBeat(song, b)) || 'a';
@@ -934,7 +936,12 @@ function arrange(song, seed) {
         f = bare.length && !gentle && chance(rng, 0.2) ? pick(rng, bare) : fillFor(sc.beat);
         if (f == null && bare.length && !gentle && chance(rng, 0.5)) f = pick(rng, bare);
       }
-      if (f != null) (sc.fills = sc.fills || []).push({ bar, fill: f });
+      if (f != null) {
+        const fe = { bar, fill: f };
+        // now and then only the fill's last few steps: the beat carries on until then
+        if (chance(rng, TAIL_CHANCE)) fe.last = rint(rng, 4, Math.min(10, BS - 2));
+        (sc.fills = sc.fills || []).push(fe);
+      }
       if (typeof f === 'string' || (gentle && f != null)) continue;
       // a section never just runs into the next: with no fill, its end always has a drop-out
       if (chance(rng, f != null ? 0.35 : end ? 1 : sc.bars === 16 && bar === 7 ? 0.6 : 0.2)) (sc.cuts = sc.cuts || []).push(cut(bar, gentle, f));
@@ -1035,7 +1042,8 @@ function morph(a, b, m) {
 /* what a card loops while it is on the table: its own loop with the other
    track's most recent one. A fill card loops just the fill's bar, a
    second-bar card just that bar. */
-const DEMO_CELLS = Array.from({ length: 16 }, (x, i) => (i % 4 === 0 ? { v: PLAIN_V, n: { s: 7 } } : i % 4 === 2 ? { v: PLAIN_V, n: { s: 14 } } : { r: 1 }));
+/* the upper note is accented, so the Accent knob can be heard against the plain one */
+const DEMO_CELLS = Array.from({ length: 16 }, (x, i) => (i % 4 === 0 ? { v: PLAIN_V, n: { s: 7 } } : i % 4 === 2 ? { v: ACCENT_V, n: { s: 14 } } : { r: 1 }));
 function sceneFor(song, card, listen) {
   const t = card ? card.target : {}, id = card ? card.task : null;
   let beat = (listen && listen.beat) || t.beat || song.last.beat, line = (listen && listen.line) || t.line || song.last.line;
@@ -1075,6 +1083,7 @@ function planSong(song, opts = {}) {
       if (f.fill === 'kick') fillAt[f.bar] = { only: [0] };
       else if (f.fill === 'hats') fillAt[f.bar] = { only: [HAT, OPEN] };
       else if (song.fills[f.fill]) fillAt[f.bar] = { lanes: song.fills[f.fill].lanes };
+      if (fillAt[f.bar] && f.last) fillAt[f.bar].from = Math.max(0, BS - f.last); // only its last steps: the beat plays up to there
     }
     const mute = sc.mute, hold = sc.hold, cuts = sc.cuts || [], shift = sc.shift || 0;
     if (lanes) {
@@ -1083,7 +1092,7 @@ function planSong(song, opts = {}) {
         const lane = other && sc.borrow.includes(li) ? other[li] : own;
         const A = song.kit.voices[li], B = sc.low ? lowVoice(A, sc.low) : null;
         for (let i = 0; i < n; i++) {
-          const bar = Math.floor(i / BS), j = i % BS, fl = fillAt[bar];
+          const bar = Math.floor(i / BS), j = i % BS, fl = fillAt[bar] && j >= (fillAt[bar].from || 0) ? fillAt[bar] : null;
           if (fl && fl.only) { if (!fl.only.includes(li)) continue; }
           else if ((mute && mute.lanes.includes(li) && !(fl && mute.back)) || (hold && bar < hold.bars && hold.lanes.includes(li))) continue;
           if (cuts.some((c) => c.bar === bar && j >= c.from && j < c.from + c.len && (c.lanes === 'all' || c.lanes.includes(li)))) continue;
@@ -1625,5 +1634,5 @@ if (typeof module !== "undefined") module.exports = {
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
   METERS, METER_NAMES, barSteps, setMeter, ALTS, ALT_CHANCE, PIC_ROWS, altStart, sloshLine, pictureLine, binaryBits, binaryFill, spellLine, dateLine, glueMakeup, driveTrim, BASS_TRIM, lowVoice, pongLine, morseCode, voiceBars, voiceTurns, SWING_MAX, morseFill, altDraft, TEST_ALTS, startTest, nextTest,
-  arrange, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
+  arrange, TAIL_CHANCE, sectionCells, arrBars, rampAt, isRamp, morph, sceneFor, stepDur, swingOffset, planSong, midiHz, driveCurve, driveGain, driveTrim, Engine, playAcid, playDrum, encodeWav, crc32, zipStore,
 };

@@ -1056,7 +1056,7 @@
     const step = stepDur(pv.tempo);
     let t = actx.currentTime + 0.01;
     if (playing && sched.plan && actx.state === 'running') { const pos = t - sched.t0; t = sched.t0 + Math.ceil(pos / (step * 2) - 1e-6) * step * 2; } // on the next eighth
-    [[0, 7], [2, 14]].forEach(([i, s]) => bassNote(degreeMidi(pv.key, pv.scale, s, BASS_BASE), PLAIN_V, t + i * step, step * 2));
+    [[0, 7, PLAIN_V], [2, 14, ACCENT_V]].forEach(([i, s, v]) => bassNote(degreeMidi(pv.key, pv.scale, s, BASS_BASE), v, t + i * step, step * 2)); // a plain note, then an accented one
   }
   /* choosing a key runs its scale up the bass */
   function auditionScale(o) {
