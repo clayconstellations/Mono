@@ -227,10 +227,10 @@ header .readout { width: 46px; }
 .scol { position: relative; border-radius: 4px; background: var(--well); border: 1px solid var(--edge); overflow: hidden; }
 .scol.beat { border-color: var(--muted); }
 .scol i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--cc); opacity: .28; }
-.scol b { position: absolute; left: 0; right: 0; height: calc(100% / 18); background: var(--cc); border-radius: 2px; }
+.scol b { position: absolute; left: 0; right: 0; height: calc(100% / var(--rows, 18)); background: var(--cc); border-radius: 2px; }
 .scol:not(.on) i { opacity: .07; } .scol:not(.on) b { opacity: .3; }
 .scol.none i, .scol.none b { display: none; }
-.scol.flag b { background: var(--hold); height: calc(100% / 9); margin-bottom: calc(-100% / 36); }
+.scol.flag b { background: var(--hold); height: calc(100% / var(--rows, 18) * 2); margin-bottom: calc(-100% / 36); }
 .scol.flag i { opacity: .5; }
 .scol.now { box-shadow: 0 0 0 2px var(--now); }
 /* steps the bar doesn't reach, and steps past the end of a shorter line */
@@ -310,6 +310,14 @@ header .readout { width: 46px; }
 /* loop editors and the arrangement map */
 .grid.drums { grid-auto-rows: clamp(22px, 4.6vh, 42px); }
 .grid.drums.pick { grid-auto-rows: clamp(18px, 4vh, 38px); }
+.grid.drums.roll { grid-auto-rows: clamp(54px, 13vh, 96px); }
+.seq.ranged { grid-template-columns: minmax(0, 1fr) 22px; column-gap: 8px; }
+.seq.ranged > * { grid-column: 1; }
+.seq.ranged > .rangebar { grid-column: 2; grid-row: 1; }
+.rangebar { position: relative; border-radius: 6px; background: var(--well); border: 1px solid var(--edge); touch-action: none; cursor: ns-resize; margin: 7px 0; }
+.rangebar i { position: absolute; left: 3px; right: 3px; background: var(--cc); opacity: .4; border-radius: 3px; }
+.rangebar u { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--cc) 55%, transparent); pointer-events: none; }
+.rangebar b.cap { position: absolute; left: -3px; right: -3px; height: 14px; margin-bottom: -7px; min-width: 0; padding: 0; border-radius: 5px; pointer-events: none; }
 button.lanelbl { border: 0; background: none; padding: 0; height: 100%; text-align: left; cursor: pointer; border-radius: 4px; }
 button.lanelbl.lit { color: var(--on-ink); background: var(--hold); padding-left: 2px; }
 .cap.gate:disabled { opacity: .22; }

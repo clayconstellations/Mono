@@ -24,9 +24,10 @@ function until(s, id, n = 100) {
   return null;
 }
 
-test('the plan: 16 points, dark scales only, no section names, no offered tempos', () => {
+test('the plan: 17 points, dark scales only, no section names, no offered tempos', () => {
   const p = c.newSong(1).plan;
-  assert.strictEqual(p.length, 16);
+  assert.strictEqual(p.length, 17);
+  assert.strictEqual(p.filter((x) => x.task === 'roll').length, 1, 'and one roll');
   assert.ok(!p.some((x) => ['kitAlt', 'beat2', 'beatB2', 'line3'].includes(x.task)) && p.filter((x) => x.task === 'fill').length === 1, 'one kit, two one-bar beats, one fill, two lines');
   assert.ok(!p.some((x) => x.task === 'hats' || x.task === 'sweep'), 'the hats are a knob on the drum sounds card; the filter is the arranger\'s');
   assert.ok(!p.some((x) => x.task === 'feel' || x.task === 'transpose'), 'accents and slides are on the line cards; no transpose card');
@@ -185,8 +186,79 @@ test('a fill is made on a beat and loops alone on its card', () => {
   assert.ok(s.beats[f.target.beat]);
   assert.deepStrictEqual(f.given, c.lastBar(s.beats[f.target.beat]));
   assert.strictEqual(c.sceneFor(s, f).bars, 1);
+  const before = s.fills.length;
   c.complete(s, c.defaultResult(f));
-  assert.strictEqual(s.fills.length, 1);
+  assert.strictEqual(s.fills.length, before + 1);
+});
+
+test('a roll: only the kick and the snare, one of them on every step, all snares to begin with', () => {
+  const s = c.newSong(41);
+  const r = until(s, 'roll');
+  assert.ok(s.beats[r.target.beat]);
+  assert.strictEqual(c.sceneFor(s, r).bars, 1);
+  for (let i = 0; i < 16; i++) assert.ok(c.isHit(r.given[1][i]) && !c.isHit(r.given[0][i]), 'all snares');
+  const one = (lanes) => { for (let i = 0; i < 16; i++) { assert.strictEqual(lanes.filter((l) => c.isHit(l[i])).length, 1, 'one drum on step ' + i); assert.ok(c.isHit(lanes[0][i]) !== c.isHit(lanes[1][i])); } };
+  for (let seed = 1; seed <= 30; seed++) { const g = c.genRoll(c.rngFrom(seed)); one(g); assert.ok(c.rollKicks(g).some(Boolean) && !c.rollKicks(g).every(Boolean)); }
+  // whatever the draft holds, what is kept is a kick or a snare on every step
+  const d = c.rollLanes([true, false, false, true]); d[0][5] = { v: 0.9 }; d[c.HAT][2] = { v: 0.9 }; d[1][9] = null;
+  const n = s.fills.length;
+  c.complete(s, { draft: d });
+  assert.strictEqual(s.fills.length, n + 1);
+  one(s.fills[n].lanes);
+  assert.deepStrictEqual(c.rollKicks(s.fills[n].lanes).map((k, i) => (k ? i : -1)).filter((i) => i >= 0), [0, 3, 5]);
+  assert.strictEqual(s.fills[n].of, r.target.beat);
+  // untouched, it is left out
+  const t = c.newSong(41); until(t, 'roll'); const m = t.fills.length;
+  c.complete(t, { draft: JSON.parse(JSON.stringify(t.current.given)) });
+  assert.strictEqual(t.fills.length, m);
+});
+
+test('a register for a line: notes outside it move by octaves, or to the nearest edge', () => {
+  assert.deepStrictEqual(c.cleanRange(null), [0, c.BASS_DEGREES - 1]);
+  assert.deepStrictEqual(c.cleanRange([5, 5]), [5, 5 + c.RANGE_MIN]);
+  assert.deepStrictEqual(c.cleanRange([17, 17]), [c.BASS_DEGREES - 1 - c.RANGE_MIN, c.BASS_DEGREES - 1]);
+  assert.strictEqual(c.foldDegree(16, 0, 8), 2); assert.strictEqual(c.foldDegree(0, 7, 17), 7); assert.strictEqual(c.foldDegree(1, 7, 17), 8);
+  assert.strictEqual(c.foldDegree(17, 5, 8), 8, 'under an octave: the nearest edge'); assert.strictEqual(c.foldDegree(0, 5, 8), 7);
+  const cells = [{ v: 0.7, n: { s: 16 } }, { r: 1 }, { v: 1, n: { s: 3 }, tie: true }, { r: 1, n: { s: 0 } }];
+  const fit = c.fitRange(cells, [7, 13]);
+  assert.deepStrictEqual(fit, [{ v: 0.7, n: { s: 9 } }, { r: 1 }, { v: 1, n: { s: 10 }, tie: true }, { r: 1, n: { s: 7 } }]);
+  assert.strictEqual(cells[0].n.s, 16, 'the line it was given is left alone');
+  assert.deepStrictEqual(c.fitRange(cells, null), cells);
+  for (let seed = 1; seed <= 20; seed++) for (const x of c.fitRange(c.genAcidLine(c.rngFrom(seed)), [4, 9])) if (x.n) assert.ok(x.n.s >= 4 && x.n.s <= 9);
+});
+
+test('Heat: the clip in its lower half, folding above it, and old songs sound as they did', () => {
+  for (let i = 0; i <= 2047; i += 23) { const x = i / 2047 * 2 - 1; assert.ok(Math.abs(c.heatCurve(c.HEAT_FOLD)[i] - c.driveCurve(1)[Math.round(i / 2047 * 1023)]) < 0.05); assert.ok(Math.abs(c.heatShape(1, x)) <= 1.0001); }
+  assert.strictEqual(c.heatTrim(0.25), c.driveTrim(0.5, 0.125, c.BASS_TRIM), 'below the fold, the clip\'s own trim');
+  // above it the wave turns back on itself: it no longer only rises
+  const rises = (h) => { for (let k = 1; k <= 100; k++) if (c.heatShape(h, k / 100) < c.heatShape(h, (k - 1) / 100) - 1e-9) return false; return true; };
+  assert.ok(rises(0.2) && rises(0.5) && !rises(0.75) && !rises(1));
+  assert.ok(c.heatTrim(1) > 0 && Number.isFinite(c.heatTrim(1)) && c.heatTrim(0.8) !== c.heatTrim(0.5));
+  assert.strictEqual(c.newSong(3).heat, 2);
+  const old = c.newSong(3); delete old.heat; old.fx.drive = { a: 0.8, mix: 0.5 };
+  const back = c.deserialize(c.serialize(old));
+  assert.strictEqual(back.fx.drive.a, 0.4); assert.strictEqual(back.heat, 2);
+  assert.strictEqual(c.deserialize(c.serialize(back)).fx.drive.a, 0.4, 'only once');
+});
+
+test('the bass has four engines; a reroll keeps the one chosen, and two sounds change over at the half', () => {
+  assert.deepStrictEqual(c.ENGINES, ['acid', 'fm', 'add', 'table']);
+  assert.strictEqual(c.engineOf({}), 'acid'); assert.strictEqual(c.engineOf({ engine: 'nope' }), 'acid'); assert.strictEqual(c.engineOf({ engine: 'fm' }), 'fm');
+  assert.strictEqual(c.defaultAcid().engine, 'acid'); assert.strictEqual(c.defaultAcid().color, 0);
+  for (const e of c.ENGINES) { assert.strictEqual(c.ENGINE_KNOBS[e].length, 2); assert.ok(c.ENGINE_NAMES[e]); const g = c.genAcid(c.rngFrom(4), e); assert.strictEqual(g.engine, e); for (const k of c.ACID_KNOBS) assert.ok(g[k] >= 0 && g[k] <= 1, e + ' ' + k); }
+  assert.strictEqual(c.genAcid(c.rngFrom(4)).color, 0, 'an idea for the 303 leaves the sub off');
+  assert.strictEqual(c.fmRatio(0), 0.5); assert.strictEqual(c.fmRatio(1), 7);
+  for (const sp of c.TABLE.concat([c.tableSpectrum(0.37), c.addSpectrum(0, 0), c.addSpectrum(1, 1)])) { assert.strictEqual(sp.length, 40); assert.ok(sp.every(Number.isFinite) && sp.some((v) => v !== 0)); }
+  assert.deepStrictEqual(c.tableSpectrum(0), c.TABLE[0]); assert.ok(c.tableSpectrum(1).every((v, n) => Math.abs(v - c.TABLE[c.TABLE.length - 1][n]) < 1e-9));
+  const s = c.newSong(8);
+  c.openTask(s, 'bass', {});
+  s.current.draft = Object.assign(c.defaultAcid(), { engine: 'fm' });
+  c.reroll(s);
+  assert.strictEqual(s.current.draft.engine, 'fm');
+  JSON.parse(JSON.stringify(s));
+  const a = { engine: 'acid', wave: 0, cutoff: 0.2 }, b = { engine: 'table', wave: 1, color: 0.5, cutoff: 0.6 };
+  assert.strictEqual(c.morph(a, b, 0.25).engine, 'acid'); assert.strictEqual(c.morph(a, b, 0.75).engine, 'table');
+  assert.ok(Math.abs(c.morph(a, b, 0.5).cutoff - 0.4) < 1e-9); assert.strictEqual(c.morph(a, b, 0.5).color, 0.5, 'a setting only one sound has is kept');
 });
 
 test('drop-outs are the arranger\'s: voices out for a section, part of a bar at a phrase end', () => {
@@ -806,7 +878,7 @@ test('the master is one of the last three cards, the words and the voice among t
     const order = [];
     playThrough(seed, (s, card) => order.push(card.task));
     const n = order.length, at = (t) => n - order.indexOf(t);
-    assert.strictEqual(n, 16);
+    assert.strictEqual(n, 17);
     assert.ok(at('master') <= 3, `master ${at('master')} from the end (seed ${seed})`);
     assert.ok(at('words') <= 6 && at('voice') <= 6, `voice cards (seed ${seed}): ${order.join(' ')}`);
   }

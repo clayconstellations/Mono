@@ -223,15 +223,23 @@
   const ACID_LABEL = { wave: 'Wave', cutoff: 'Cutoff', res: 'Resonance', env: 'Env mod', dec: 'Decay', accent: 'Accent' };
   const ACID_SHORT = { wave: 'Wave', cutoff: 'Cutoff', res: 'Reso', env: 'Env', dec: 'Decay', accent: 'Accent' };
   const waveFmt = (v) => (v < 0.02 ? 'SAW' : v > 0.98 ? 'SQR' : Math.round(v * 100));
-  const acidKnob = (g, d, k, labels) => knob(g, { label: labels[k], value: d[k], fmt: k === 'wave' ? waveFmt : null, onInput: (v) => { d[k] = v; changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
+  /* the engine, then the sound's knobs. The first two knobs are the engine's own: their names and readouts follow it. */
+  function acidKnobs(g, d, labels) {
+    const els = {}, own = { wave: 0, color: 1 };
+    const name = (k) => (k in own ? ENGINE_KNOBS[engineOf(d)][own[k]] : labels[k]);
+    const fmt = (k) => (v) => (k === 'wave' && engineOf(d) === 'acid' ? waveFmt(v) : k === 'color' && engineOf(d) === 'fm' ? '×' + fmRatio(v) : Math.round(v * 100));
+    const relabel = () => { for (const k in own) { els[k].querySelector('.knob-label').textContent = name(k); els[k].setAttribute('aria-label', name(k)); els[k].querySelector('.knob-value').textContent = fmt(k)(d[k] || 0); } };
+    knob(g, { label: 'Engine', value: ENGINES.indexOf(engineOf(d)), min: 0, max: ENGINES.length - 1, step: 1, travel: 130, fmt: (v) => ENGINE_NAMES[ENGINES[v]], onInput: (v) => { d.engine = ENGINES[v]; relabel(); changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
+    for (const k of ACID_KNOBS) els[k] = knob(g, { label: name(k), value: d[k] || 0, fmt: k in own ? fmt(k) : null, onInput: (v) => { d[k] = v; changed(false); autoAudition('bass'); }, onEnd: () => changed(true) });
+  }
   const acidTool = {
     build(card, root) {
       const d = card.draft, keys = h('div', 'keys');
       const pad = cap(keys, padIcon, () => {}, { cls: 'pad', label: 'Hear it' });
       pad.addEventListener('pointerdown', () => auditionSynth(true));
       root.appendChild(keys);
-      const g = h('div', 'knobgrid acid'); g.style.setProperty('--cols', 3);
-      for (const k of ACID_KNOBS) acidKnob(g, d, k, ACID_LABEL);
+      const g = h('div', 'knobgrid acid'); g.style.setProperty('--cols', 4);
+      acidKnobs(g, d, ACID_LABEL);
       root.appendChild(g);
     },
   };
@@ -294,6 +302,34 @@
   }
   TOOLS.beat = TOOLS.beatB = { build: (card, root) => drumGrid(root, card.draft, { bar: 0 }) };
   TOOLS.fill = { build: (card, root) => drumGrid(root, card.draft) };
+  /* a roll: two rows, the snare over the kick. Every step is one or the other: touching a step in a row gives it to that drum. */
+  TOOLS.roll = {
+    build(card, root) {
+      const lanes = card.draft, BS = barSteps(song), grid = h('div', 'grid drums roll'), els = {};
+      grid.style.gridTemplateColumns = '30px repeat(' + BS + ', minmax(0, 1fr))';
+      let down = false;
+      const set = (li, i) => {
+        if (isHit(lanes[li][i])) return;
+        const other = li === 0 ? 1 : 0;
+        lanes[li][i] = { v: 0.9 }; lanes[other][i] = null;
+        els[li + ':' + i].classList.add('on'); els[other + ':' + i].classList.remove('on');
+        auditionDrum(li, true); changed(false);
+      };
+      for (const li of [1, 0]) {
+        grid.appendChild(h('span', 'lanelbl', DRUM_SHORT[li]));
+        for (let i = 0; i < BS; i++) {
+          const c = h('div', 'cell' + (i % 4 === 0 ? ' beat' : '') + (isHit(lanes[li][i]) ? ' on' : ''));
+          c.dataset.step = i; els[li + ':' + i] = c;
+          c.addEventListener('pointerdown', (e) => { e.preventDefault(); down = true; if (c.hasPointerCapture && c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId); set(li, i); });
+          c.addEventListener('pointerenter', (e) => { if (down && e.buttons) set(li, i); });
+          grid.appendChild(c);
+        }
+      }
+      const stop = () => { if (down) { down = false; changed(true); } };
+      grid.addEventListener('pointerup', stop); grid.addEventListener('pointerleave', stop); grid.addEventListener('pointercancel', stop);
+      root.appendChild(grid);
+    },
+  };
   const HAT_ICON = {
     vel: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13V9M8 13V6M13 13V3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     len: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3v10h12C9 13 4 10 2 3z" fill="currentColor"/></svg>',
@@ -321,16 +357,24 @@
     down: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 4l4 4.5L10 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
   const ROW_NAME = { gate: 'Note', accent: 'Accent', slide: 'Slide', up: 'Octave up', down: 'Octave down' };
-  const paintCol = (col, cell) => {
+  const paintCol = (col, cell, lo = 0, n = BASS_DEGREES) => {
     const on = isHit(cell), s = cell && cell.n ? cell.n.s : null;
     col.classList.toggle('on', on); col.classList.toggle('none', s == null); col.classList.toggle('flag', isAccent(cell)); col.classList.toggle('tied', on && !!cell.tie);
-    if (s != null) { col.firstChild.style.height = ((s + 0.5) / BASS_DEGREES * 100) + '%'; col.lastChild.style.bottom = (s / BASS_DEGREES * 100) + '%'; }
+    if (s != null) { const at = clamp(s - lo, 0, n - 1); col.firstChild.style.height = ((at + 0.5) / n * 100) + '%'; col.lastChild.style.bottom = (at / n * 100) + '%'; }
   };
+  /* a card's register: the lowest scale step the sliders reach, and how many they span */
+  const spanOf = (card) => { const [a, b] = cleanRange(card && card.range); return [a, b - a + 1]; };
+  /* o.range: a card whose `range` the bar beside the sliders sets. The sliders' whole height is that register, and the line is kept inside it. */
   function lineEditor(root, cells, o) {
-    const wrap = h('div', 'seq' + (o.edit ? '' : ' ref') + (o.cls ? ' ' + o.cls : '')), sl = h('div', 'sliders'), cols = [], rows = {};
+    const wrap = h('div', 'seq' + (o.edit ? '' : ' ref') + (o.cls ? ' ' + o.cls : '') + (o.range ? ' ranged' : '')), sl = h('div', 'sliders'), cols = [], rows = {};
+    let [lo, span] = spanOf(o.range);
+    const fit = (from) => { fitRange(from, [lo, lo + span - 1]).forEach((c, i) => { cells[i] = c; }); };
+    if (o.range && o.range.range) fit(cells);
     const BS = barSteps(song); sl.style.gridTemplateColumns = 'repeat(' + BS + ', minmax(0, 1fr))';
     for (let i = 0; i < BS; i++) { const c = h('div', 'scol' + (i % 4 === 0 ? ' beat' : ''), '<i></i><b></b>'); c.dataset.step = i; sl.appendChild(c); cols.push(c); }
-    for (const r of [0, 7, 14]) { const ln = h('u', 'rootline'); ln.style.bottom = ((r + 0.5) / BASS_DEGREES * 100) + '%'; sl.appendChild(ln); }
+    const roots = [0, 7, 14].map((r) => { const ln = h('u', 'rootline'); sl.appendChild(ln); return [r, ln]; });
+    const zoom = () => { sl.style.setProperty('--rows', span); for (const [r, ln] of roots) { ln.style.display = r >= lo && r < lo + span ? '' : 'none'; ln.style.bottom = ((r - lo + 0.5) / span * 100) + '%'; } };
+    zoom();
     wrap.appendChild(sl);
     const hear = (i) => { if (isHit(cells[i])) auditionNote(degreeMidi(song.key, song.scale, cells[i].n.s, BASS_BASE), cells[i].v); };
     const live = {
@@ -351,7 +395,7 @@
     const paint = () => {
       for (let i = 0; i < BS; i++) {
         if (isHit(cells[i]) && cells[i].tie && !live.slide(i)) delete cells[i].tie; // a slide needs a note to come from
-        paintCol(cols[i], cells[i]);
+        paintCol(cols[i], cells[i], lo, span);
         for (const r of o.rows) { const b = rows[r][i]; b.disabled = !live[r](i); b.classList.toggle('lit', lit[r](i)); }
       }
     };
@@ -368,23 +412,49 @@
         paint(); changed(false); hear(i);
       };
       let id = null;
-      const at = (e) => { const b = sl.getBoundingClientRect(); put(clamp(Math.floor((e.clientX - b.left) / b.width * BS), 0, BS - 1), clamp(Math.floor((1 - (e.clientY - b.top) / b.height) * BASS_DEGREES), 0, BASS_DEGREES - 1)); };
+      const at = (e) => { const b = sl.getBoundingClientRect(); put(clamp(Math.floor((e.clientX - b.left) / b.width * BS), 0, BS - 1), lo + clamp(Math.floor((1 - (e.clientY - b.top) / b.height) * span), 0, span - 1)); };
       sl.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { sl.setPointerCapture(id); } catch (_) {} at(e); });
       sl.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
       const end = (e) => { if (e.pointerId !== id) return; id = null; changed(true); };
       sl.addEventListener('pointerup', end); sl.addEventListener('pointercancel', end);
     }
+    if (o.range) {
+      // the register: a bar the height of the whole range, with a handle at each end of the part in use
+      const bar = h('div', 'rangebar', '<i></i><b class="cap"></b><b class="cap"></b>'), seg = bar.firstChild, hs = bar.querySelectorAll('b');
+      bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Register');
+      for (const r of [0, 7, 14]) { const tk = h('u'); tk.style.bottom = ((r + 0.5) / BASS_DEGREES * 100) + '%'; bar.appendChild(tk); }
+      const show = () => { const a = lo / BASS_DEGREES * 100, b = (lo + span) / BASS_DEGREES * 100; seg.style.bottom = a + '%'; seg.style.height = (b - a) + '%'; hs[0].style.bottom = a + '%'; hs[1].style.bottom = b + '%'; };
+      let drag = null;
+      const move = (e) => {
+        const r = bar.getBoundingClientRect(), d = clamp((1 - (e.clientY - r.top) / r.height) * BASS_DEGREES, 0, BASS_DEGREES);
+        let a = lo, b = lo + span - 1;
+        if (drag.top) b = clamp(Math.ceil(d) - 1, a + RANGE_MIN, BASS_DEGREES - 1); else a = clamp(Math.floor(d), 0, b - RANGE_MIN);
+        if (a === lo && b === lo + span - 1) return;
+        lo = a; span = b - a + 1; o.range.range = [a, b];
+        fit(drag.base); zoom(); show(); paint(); changed(false);
+      };
+      bar.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+        const r = bar.getBoundingClientRect(), d = (1 - (e.clientY - r.top) / r.height) * BASS_DEGREES;
+        drag = { id: e.pointerId, top: Math.abs(d - (lo + span)) < Math.abs(d - lo), base: clone(cells) }; // the nearer handle; the line as it was comes back if the register opens again
+        hs[drag.top ? 1 : 0].classList.add('active'); move(e);
+      });
+      bar.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) move(e); });
+      const end = (e) => { if (!drag || drag.id !== e.pointerId) return; hs.forEach((x) => x.classList.remove('active')); drag = null; changed(true); };
+      bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+      show(); wrap.insertBefore(bar, sl.nextSibling);
+    }
     paint(); root.appendChild(wrap);
     return { paint };
   }
-  TOOLS.line = TOOLS.line2 = { build: (card, root) => lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full' }) };
+  TOOLS.line = TOOLS.line2 = { build: (card, root) => lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full', range: card }) };
   /* after the cards: a bassline on one screen: its notes, accents and slides, and the bass's sound and effects */
   TOOLS.editLine = {
     build(card, root) {
       const d = card.draft;
       lineEditor(root, d.cells, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'tight' });
-      const g = h('div', 'knobgrid mini'); g.style.setProperty('--cols', 6);
-      for (const k of ACID_KNOBS) acidKnob(g, d.acid, k, ACID_SHORT);
+      const g = h('div', 'knobgrid mini'); g.style.setProperty('--cols', 7);
+      acidKnobs(g, d.acid, ACID_SHORT);
       fxKnobs(g, d.drive, [['mix', 'Drive'], ['a', 'Heat']]);
       fxKnobs(g, d.delay, [['mix', 'Echo'], DELAY_KNOBS[1], ['fb', 'Feedbk'], ['tone', 'Tone']]);
       root.appendChild(g);
@@ -453,7 +523,7 @@
   ALT_TOOLS.slosh = {
     build(card, root) {
       const st = card.altState, BS = barSteps(song), rev = toolRev;
-      lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full veiled' });
+      lineEditor(root, card.draft, { edit: true, rows: ['gate', 'accent', 'slide'], cls: 'full veiled', range: card });
       const sl = root.querySelector('.sliders'), cv = h('canvas', 'slosh'); sl.appendChild(cv);
       const r = rngFrom(card.seed >>> 0), ph = [0, 1, 2, 3, 4].map(() => r() * 6.283), t00 = performance.now();
       // the surface: the tank rocking, a few standing waves, a ripple running across
@@ -491,7 +561,7 @@
         st.h = Array.from({ length: 16 }, (x, i) => Math.round(surf((i % BS + 0.5) / BS, frozen.t / 1000) * 1000) / 1000);
         altMade(card); changed(true);
         // the sliders are there under the liquid from now on, set to what was grabbed
-        const seq = root.querySelector('.seq'); if (seq) { seq.querySelectorAll('.scol').forEach((col, i) => paintCol(col, card.draft[i])); seq.classList.add('drain'); }
+        const seq = root.querySelector('.seq'); if (seq) { seq.querySelectorAll('.scol').forEach((col, i) => paintCol(col, card.draft[i], ...spanOf(card))); seq.classList.add('drain'); }
       };
       root.addEventListener('pointerdown', grab);
       requestAnimationFrame(paint);
@@ -681,6 +751,7 @@
     beat: () => ['Program the best beat of your life.', 'Beat it. Just beat it.'],
     beatB: () => ["Let's go again.", 'One more for good measure.'],
     fill: () => ['Program a fill.', "It's time for another episode of Dr. Fill."],
+    roll: () => ['Kick or snare?', 'Roll it.'],
     line: () => ["Let's do some acid.", 'Do bass to it.', 'And now this.', 'Drop some acid.', 'Program your bass.', 'Give me a proper filthy synth line.'],
     line2: () => ['Do you have what it takes to create a second bass part?', 'Another one.', 'Make a variation.', 'Another bass part.'],
     words: () => ['Enter some deeply profound lyrics.', "What's the robot going to say?", "What's your catch phrase?", 'A word, please:', 'Write something.'],

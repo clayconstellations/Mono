@@ -131,8 +131,17 @@ function shiftCells(cells, n) {
 }
 
 const defaultVoice = () => ({ tune: 0.5, decay: 0.5, tone: 0.5, drive: 0.2 });
-const defaultAcid = () => ({ wave: 0, cutoff: 0.35, res: 0.7, env: 0.55, dec: 0.4, accent: 0.6 });
-const ACID_KNOBS = ['wave', 'cutoff', 'res', 'env', 'dec', 'accent']; // wave: 0 a saw, 1 a square, and everything between
+const defaultAcid = () => ({ engine: 'acid', wave: 0, color: 0, cutoff: 0.35, res: 0.7, env: 0.55, dec: 0.4, accent: 0.6 });
+/* what makes the bass's tone before its filter: the 303's saw and square, two
+   sines in FM, a drawn set of harmonics, or a table of waves. Each reads the
+   same two knobs, `wave` and `color`, its own way (ENGINE_KNOBS names them). */
+const ENGINES = ['acid', 'fm', 'add', 'table'];
+const ENGINE_NAMES = { acid: '303', fm: 'FM', add: 'ADD', table: 'WAVE' };
+const ENGINE_KNOBS = { acid: ['Wave', 'Sub'], fm: ['FM', 'Ratio'], add: ['Bright', 'Formant'], table: ['Table', 'Scan'] };
+const FM_RATIOS = [0.5, 1, 1.5, 2, 3, 4, 5, 7];
+const engineOf = (P) => (P && ENGINES.includes(P.engine) ? P.engine : 'acid');
+const fmRatio = (color) => FM_RATIOS[clamp(Math.round((color || 0) * (FM_RATIOS.length - 1)), 0, FM_RATIOS.length - 1)];
+const ACID_KNOBS = ['wave', 'color', 'cutoff', 'res', 'env', 'dec', 'accent']; // on the 303, wave: 0 a saw, 1 a square, and everything between; color: a sub an octave down
 /* the hats' movement, drawn by the player: for each of the sixteen steps,
    how loud a hat there is (vel) and how long it rings (len), each 0 to 1
    of the hat as it was set. HAT_PATS are shapes Reroll draws from. */
@@ -191,7 +200,7 @@ function newSong(seed) {
     tempo: 110 + Math.floor(mulberry(seed ^ 0x5bd1e995)() * 26), swing: 50, key: 9, scale: 'minor', name: '',
     kit: { voices: DRUM_LANES.map(defaultVoice) },
     acid: defaultAcid(), acidAlt: null,
-    fx: { drive: { a: 0.5, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
+    heat: 2, fx: { drive: { a: 0.25, mix: 0 }, delay: { time: 1, fb: 0.4, tone: 0.5, mix: 0 } },
     levels: { drums: { level: 0.8, pan: 0 }, bass: { level: 0.8, pan: 0 }, voice: { level: 0.7, pan: 0 } },
     voice: defaultWords(), glue: 0.25, smile: 0,
     beats: { a: null, b: null }, fills: [], hats: defaultHats(),
@@ -251,7 +260,14 @@ function voiceBars(song) {
    Generators: everything Reroll can give comes from here. Acid by default.
    ========================================================================== */
 const genVoice = (rng) => ({ tune: 0.3 + rng() * 0.4, decay: 0.2 + rng() * 0.6, tone: 0.2 + rng() * 0.6, drive: rng() * 0.5 });
-const genAcid = (rng) => ({ wave: chance(rng, 0.5) ? 0 : chance(rng, 0.5) ? 1 : Math.round(rng() * 100) / 100, cutoff: 0.15 + rng() * 0.45, res: 0.45 + rng() * 0.5, env: 0.3 + rng() * 0.65, dec: 0.15 + rng() * 0.6, accent: 0.4 + rng() * 0.55 });
+/* a patch for the engine in hand (the 303 unless the player chose another): the same filter ranges for all of them */
+function genAcid(rng, engine) {
+  const e = ENGINES.includes(engine) ? engine : 'acid';
+  const wave = e === 'acid' ? (chance(rng, 0.5) ? 0 : chance(rng, 0.5) ? 1 : Math.round(rng() * 100) / 100) : Math.round(rng() * 100) / 100;
+  const o = { engine: e, wave, color: 0, cutoff: 0.15 + rng() * 0.45, res: 0.45 + rng() * 0.5, env: 0.3 + rng() * 0.65, dec: 0.15 + rng() * 0.6, accent: 0.4 + rng() * 0.55 };
+  if (e !== 'acid') o.color = Math.round(rng() * 100) / 100; // the 303's sub stays off: an idea is a plain 303
+  return o;
+}
 /* one bar: four on the floor, a backbeat, off-beat hats */
 function genAcidBeat(rng, dens = rng()) {
   const lanes = blankLanes(16);
@@ -291,6 +307,24 @@ function genFill(rng, bar) {
   l[OPEN][15] = chance(rng, 0.4) ? { v: 0.9 } : null;
   if (l[OPEN][15]) l[roll][15] = l[roll][15] || { v: 0.95 };
   return l;
+}
+/* a register for a line: a note outside it moves by octaves to a place
+   inside, or to the nearest edge when the register is under an octave */
+const RANGE_MIN = 2; // a register is three scale steps at the least
+function cleanRange(r) {
+  let lo = r && Number.isFinite(r[0]) ? clamp(Math.round(r[0]), 0, BASS_DEGREES - 1 - RANGE_MIN) : 0;
+  let hi = r && Number.isFinite(r[1]) ? clamp(Math.round(r[1]), RANGE_MIN, BASS_DEGREES - 1) : BASS_DEGREES - 1;
+  if (hi - lo < RANGE_MIN) hi = lo + RANGE_MIN;
+  return [lo, hi];
+}
+function foldDegree(s, lo, hi) {
+  while (s > hi && s - 7 >= lo) s -= 7;
+  while (s < lo && s + 7 <= hi) s += 7;
+  return clamp(s, lo, hi);
+}
+function fitRange(cells, range) {
+  const [lo, hi] = cleanRange(range);
+  return cells.map((c) => (c && c.n ? Object.assign({}, c, { n: { s: foldDegree(c.n.s | 0, lo, hi) } }) : c));
 }
 /* sixteen cells around the root with octave jumps */
 function genAcidLine(rng, dens = rng()) {
@@ -352,7 +386,7 @@ function buildPlan() {
   add('tempo'); add('key');
   add('kit'); add('bass'); add('bassAlt'); add('drive'); add('delay');
   add('beat', { beat: 'a' }); add('beatB', { beat: 'b' });
-  add('fill');
+  add('fill'); add('roll');
   add('line', { line: 'main' }); add('line2', { line: 'b' });
   add('words'); add('voice');
   add('master'); add('name');
@@ -407,12 +441,12 @@ task({
 });
 task({
   id: 'bass', name: 'Bass', cat: 'sound', track: 'bass', ready: () => true,
-  gen(song, card, rng) { card.given = clone(song.acid); card.idea = genAcid(rng); },
+  gen(song, card, rng) { card.given = clone(song.acid); card.idea = genAcid(rng, card.eng || card.given.engine); },
   commit(song, card, res) { song.acid = clone(res.draft || card.given); },
 });
 task({
   id: 'bassAlt', name: 'Second bass', cat: 'sound', track: 'bass', ready: (song) => hasLine(song, 'main') && taskSettled(song, 'bass'),
-  gen(song, card, rng) { card.given = clone(song.acidAlt || song.acid); card.idea = genAcid(rng); },
+  gen(song, card, rng) { card.given = clone(song.acidAlt || song.acid); card.idea = genAcid(rng, card.eng || card.given.engine); },
   commit(song, card, res) { song.acidAlt = clone(res.draft || card.given); },
 });
 /* drive and the echo sit on the bass and open off (mix 0). What the card
@@ -420,7 +454,7 @@ task({
    track is mostly dry) and leans on the drive more in some sections. */
 task({
   id: 'drive', name: 'Drive', cat: 'sound', track: 'bass', ready: (song) => hasLine(song, 'main'),
-  gen(song, card, rng) { card.given = clone(song.fx.drive); card.idea = { a: 0.35 + rng() * 0.6, mix: 0.4 + rng() * 0.6 }; },
+  gen(song, card, rng) { card.given = clone(song.fx.drive); card.idea = { a: 0.15 + rng() * 0.8, mix: 0.4 + rng() * 0.6 }; },
   commit(song, card, res) { song.fx.drive = clone(res.draft || card.given); },
 });
 task({
@@ -453,6 +487,22 @@ task({
   resolve(song, target, rng) { if (target.index == null) target.index = song.fills.length; return resolveBeat(song, target, rng, (b) => song.fills.some((f) => f && f.of === b)); },
   gen(song, card, rng) { const f = song.fills[card.target.index], src = f ? f.lanes : lastBar(song.beats[card.target.beat]); card.given = clone(src); card.idea = genFill(rng, src); },
   commit(song, card, res) { const i = Math.min(card.target.index, song.fills.length); song.fills[i] = { of: card.target.beat, lanes: exclusiveHats(clone(res.draft || card.given)) }; },
+});
+/* a roll: a fill of nothing but the kick and the snare, with one or the
+   other on every step. It opens as all snares; the player says which steps
+   are the kick's. */
+const rollLanes = (kicks) => { const l = blankLanes(16); for (let i = 0; i < 16; i++) l[kicks && kicks[i] ? 0 : 1][i] = { v: 0.9 }; return l; };
+const rollKicks = (lanes) => Array.from({ length: 16 }, (x, i) => !!(lanes && lanes[0] && isHit(lanes[0][i])));
+/* kicks thinning out through the bar, so it ends on the snare */
+function genRoll(rng) {
+  const every = pick(rng, [2, 3, 4, 4]), from = rint(rng, 8, 13);
+  return rollLanes(Array.from({ length: 16 }, (x, i) => i === 0 || (i < from ? i % every === 0 || chance(rng, 0.15) : chance(rng, 0.12))));
+}
+task({
+  id: 'roll', name: 'Roll', cat: 'structure', track: 'drums', ready: (song) => madeBeats(song).length > 0,
+  resolve(song, target, rng) { if (target.index == null) target.index = song.fills.length; return resolveBeat(song, target, rng, (b) => song.fills.some((f) => f && f.of === b)); },
+  gen(song, card, rng) { card.given = rollLanes(); card.idea = genRoll(rng); },
+  commit(song, card, res) { const i = Math.min(card.target.index, song.fills.length); song.fills[i] = { of: card.target.beat, lanes: rollLanes(rollKicks(res.draft || card.given)) }; },
 });
 
 /* ---------- basslines ---------- */
@@ -640,7 +690,7 @@ function readyPoints(song) {
 /* sensible order without a fixed one: the key before any notes, the first
    beat and line early, their edits next, polish and the mix late, and a
    pull toward the track the last card worked on */
-const WEIGHT = { beat: 3, line: 3, beatB: 2.5, line2: 2.5, kit: 2, bass: 2, fill: 1.5, voice: 2.5 };
+const WEIGHT = { beat: 3, line: 3, beatB: 2.5, line2: 2.5, kit: 2, bass: 2, fill: 1.5, roll: 1.5, voice: 2.5 };
 const LATE = { master: 3, name: 5 };
 function pointWeight(song, p) {
   const f = progress(song), t = p.task;
@@ -720,6 +770,7 @@ function reroll(song) {
   if (!card) return null;
   if (card.say == null) card.say = card.seed; // the card's line stays the one it was dealt with
   card.seed = nextSeed(song);
+  if (card.draft && typeof card.draft.engine === 'string') card.eng = card.draft.engine; // a new bass sound stays on the engine the player chose
   delete card.result; delete card.draft;
   generate(song, card);
   if (card.idea !== undefined) { card.draft = clone(card.idea); card.result = { draft: card.draft }; }
@@ -742,6 +793,13 @@ const serialize = (song) => JSON.stringify(song);
 function deserialize(text) {
   const s = JSON.parse(text);
   if (!s || s.v !== 14) throw new Error('not a Mono song');
+  // Heat used to end where its clip was hardest: that is now the middle of the knob
+  if (s.heat !== 2) {
+    const c = s.current, half = (d) => { if (d && typeof d.a === 'number' && typeof d.mix === 'number') d.a = d.a / 2; };
+    half(s.fx && s.fx.drive);
+    if (c) for (const d of [c.given, c.idea, c.draft, c.result && c.result.draft]) { half(d); half(d && d.drive); }
+    s.heat = 2;
+  }
   return s;
 }
 
@@ -1036,7 +1094,8 @@ function morph(a, b, m) {
   if (!b || !(m > 0)) return a;
   if (m >= 1) return b;
   const o = {};
-  for (const k of Object.keys(a)) o[k] = typeof a[k] === 'number' ? lerp(a[k], b[k], m) : m < 0.5 ? a[k] : b[k];
+  // numbers move; what can't (the engine) changes over at the half
+  for (const k of new Set(Object.keys(a).concat(Object.keys(b)))) { const x = a[k] === undefined ? b[k] : a[k], y = b[k] === undefined ? a[k] : b[k]; o[k] = typeof x === 'number' && typeof y === 'number' ? lerp(x, y, m) : m < 0.5 ? x : y; }
   return o;
 }
 /* what a card loops while it is on the table: its own loop with the other
@@ -1051,7 +1110,7 @@ function sceneFor(song, card, listen) {
   if (!song.lines[line]) line = 'main';
   const sc = { bars: song.beats[beat] ? song.beats[beat][0].length / 16 : 1, beat, line };
   if (!card || listen) return sc;
-  if (id === 'fill') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
+  if (id === 'fill' || id === 'roll') { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.index }]; }
   if (id === 'editBeat' && t.fill != null) { sc.bars = 1; sc.fills = [{ bar: 0, fill: t.fill }]; sc.beat = song.fills[t.fill] && song.beats[song.fills[t.fill].of] ? song.fills[t.fill].of : beat; }
   if (id === 'words' || id === 'voice') { sc.voice = true; sc.bars = 4 * voiceBars(song); } // four turns of the phrase, to hear which are spoken
   // a card for one bar of a beat loops that bar alone
@@ -1202,6 +1261,36 @@ function driveGain(amt, x) {
   const k = driveK(Math.round(clamp(amt, 0, 1) * 40) / 40);
   return Math.tanh(k * x) / Math.tanh(k) / x;
 }
+/* the bass's Heat. Its lower half is the clip above, from next to none to all
+   of it; its upper half folds the wave back on itself as well, more times the
+   further it goes, which is a different kind of dirt: hollow and metallic,
+   and moving with every change in level. */
+const HEAT_FOLD = 0.5, HEAT_STEPS = 80, HEATS = new Map(), HEAT_GAIN = new Map();
+const heatKey = (h) => Math.round(clamp(h, 0, 1) * HEAT_STEPS);
+const heatClip = (h) => Math.min(1, clamp(h, 0, 1) / HEAT_FOLD);
+function heatShape(h, x) {
+  const q = heatKey(h) / HEAT_STEPS, k = driveK(Math.round(heatClip(q) * 40) / 40), y = Math.tanh(k * x) / Math.tanh(k);
+  const f = Math.max(0, (q - HEAT_FOLD) / (1 - HEAT_FOLD));
+  if (!f) return y;
+  const w = Math.min(1, f * 1.5);
+  return (1 - w) * y + w * Math.sin(Math.PI / 2 * (1 + 4 * f) * Math.tanh(8 * x));
+}
+function heatCurve(h) {
+  const key = heatKey(h);
+  if (!HEATS.has(key)) { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = heatShape(h, i / (n - 1) * 2 - 1); HEATS.set(key, c); }
+  return HEATS.get(key);
+}
+/* what the heated bass is turned down by: the clip's own trim, and where it
+   folds, what brings a folded wave to the loudness (RMS) of a clipped one */
+function heatTrim(h, x = BASS_PEAK, k = BASS_TRIM) {
+  const key = heatKey(h) + ':' + x + ':' + k;
+  if (!HEAT_GAIN.has(key)) {
+    const full = heatKey(HEAT_FOLD) / HEAT_STEPS; let a = 0, b = 0;
+    if (heatKey(h) / HEAT_STEPS > full) for (let i = 0; i < 128; i++) { const v = x * Math.sin((i + 0.5) / 128 * Math.PI * 2); a += heatShape(full, v) ** 2; b += heatShape(h, v) ** 2; }
+    HEAT_GAIN.set(key, driveTrim(heatClip(h), x, k) * (b > 0 ? Math.min(2, Math.sqrt(a / b)) : 1));
+  }
+  return HEAT_GAIN.get(key);
+}
 /* what the driven signal is turned down by: most of that gain, not all of
    it, so that drive still comes forward a little */
 const driveTrim = (amt, x, k = 0.88) => Math.pow(driveGain(amt, x), -k);
@@ -1252,7 +1341,7 @@ class Engine {
   /* bring every setting in line with the song; nothing is rebuilt */
   update(song) {
     const f = this.fx, dr = song.fx.drive, dl = song.fx.delay, now = this.ctx.currentTime;
-    f.shaper.curve = driveCurve(dr.a); this.driveMost = dr.mix; this.driveTrim = driveTrim(dr.a, BASS_PEAK, BASS_TRIM); if (this.drive == null) this.drive = 1;
+    f.shaper.curve = heatCurve(dr.a); this.driveMost = dr.mix; this.driveTrim = heatTrim(dr.a); if (this.drive == null) this.drive = 1;
     f.dry.gain.value = 1 - this.drive * dr.mix; f.wet.gain.value = this.drive * dr.mix * this.driveTrim;
     this.echoMost = dl.mix * 0.8; if (this.echo == null) this.echo = 0; f.send.gain.value = this.echo * this.echoMost; f.fb.gain.value = 0.15 + clamp(dl.fb, 0, 1) * 0.7;
     f.delay.delayTime.setTargetAtTime(DELAY_STEPS[clamp(dl.time | 0, 0, DELAY_STEPS.length - 1)] * stepDur(song.tempo), now, 0.02);
@@ -1276,25 +1365,86 @@ class Engine {
     }
   }
 }
-/* the 303: a saw, a square or a blend of the two, a 24 dB resonant low-pass
-   whose envelope snaps open and decays, a short gate. An accent hits
-   harder, opens the filter further and closes it faster; a slide glides the
-   pitch with the gate held, so the envelope doesn't strike again (an accent
-   on a note slid to still pushes the level and the filter). One voice. */
+/* waves made of harmonics, kept for each audio context */
+const SPECTRA = new WeakMap();
+function specWave(ctx, key, harmonics) {
+  if (!SPECTRA.has(ctx)) SPECTRA.set(ctx, new Map());
+  const waves = SPECTRA.get(ctx);
+  // every wave is given the power of a full-scale saw, so a wave with a lot up high is not turned down to nothing below the filter
+  if (!waves.has(key)) { const h = harmonics(), re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1), k = SAW_POWER / (Math.sqrt(h.reduce((a, v) => a + v * v, 0)) || 1); h.forEach((v, n) => { im[n + 1] = v * k; }); waves.set(key, ctx.createPeriodicWave(re, im, { disableNormalization: true })); }
+  return waves.get(key);
+}
+const HARMS = 40, SAW_POWER = 0.816;
+const harm = (fn) => Array.from({ length: HARMS }, (x, i) => fn(i + 1));
+/* additive: how fast the harmonics fall away (Bright), and a bump that can be moved up through them (Formant) */
+const addSpectrum = (bright, formant) => harm((n) => {
+  const c = 1 + formant * formant * 15, wd = 1 + c * 0.18;
+  return Math.pow(n, -(2.4 - 1.7 * bright)) * (1 + 3 * formant * Math.exp(-(((n - c) / wd) ** 2)));
+});
+/* the table: a row of waves to move along, from a sine by way of the usual shapes to hollow, vocal and glassy ones */
+const bump = (n, c, w) => Math.exp(-(((n - c) / w) ** 2));
+const PRIMES = [1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+const TABLE = [
+  (n) => (n === 1 ? 1 : 0),
+  (n) => (n % 2 ? 1 / (n * n) : 0),
+  (n) => 1 / n,
+  (n) => (n % 2 ? 1 / n : 0),
+  (n) => Math.sin(n * Math.PI * 0.2) / n,
+  (n) => (0.25 + 2.2 * bump(n, 6, 1.6) + 1.4 * bump(n, 10, 2)) / n,
+  (n) => (0.25 + 2.5 * bump(n, 3, 1.2) + 2 * bump(n, 21, 3)) / Math.sqrt(n),
+  (n) => ([1, 2, 3, 4, 6, 8, 10, 12, 16].includes(n) ? 0.8 : 0),
+  (n) => (PRIMES.includes(n) ? Math.pow(n, -0.3) : 0),
+  (n) => (((n * 7919) % 13) / 6 - 1) / Math.sqrt(n),
+].map(harm);
+const TABLE_STEPS = 8; // places between one wave of the table and the next
+function tableSpectrum(pos) {
+  const p = clamp(pos, 0, 1) * (TABLE.length - 1), i = Math.min(TABLE.length - 2, Math.floor(p)), f = p - i;
+  return TABLE[i].map((v, n) => lerp(v, TABLE[i + 1][n], f));
+}
+const tablePos = (pos) => Math.round(clamp(pos, 0, 1) * (TABLE.length - 1) * TABLE_STEPS) / ((TABLE.length - 1) * TABLE_STEPS);
+/* the bass. Its tone is one of four engines (`P.engine`): the 303's saw,
+   square or a blend of the two (with a sub an octave down on `color`); two
+   sines in FM (`wave` is how hard the one bends the other, falling back as
+   the note decays; `color` their ratio); additive (a set of harmonics);
+   or a table of waves (`wave` is the place in it, and `color` how far along
+   the note starts before it falls back there). Whatever the engine, it goes
+   through the 303's 24 dB resonant low-pass, whose envelope snaps open and
+   decays, and a short gate. An accent hits harder, opens the filter further
+   and closes it faster; a slide glides the pitch with the gate held, so the
+   envelope doesn't strike again (an accent on a note slid to still pushes
+   the level and the filter). One voice. */
 function playAcid(ctx, out, P, midi, vel, t, dur, ev) {
   const step = stepDur((ev && ev.tempo) || 120), acc = vel >= 0.95 ? P.accent : 0;
-  const w = clamp(typeof P.wave === 'number' ? P.wave : P.wave === 'square' ? 1 : 0, 0, 1);
+  const w = clamp(typeof P.wave === 'number' ? P.wave : P.wave === 'square' ? 1 : 0, 0, 1), col = clamp(P.color || 0, 0, 1), eng = engineOf(P);
   const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), amp = ctx.createGain(), oscs = [];
-  for (const [type, g] of [['sawtooth', (1 - w) * 0.3], ['square', w * 0.22]]) {
-    if (g < 0.003) continue;
-    const o = ctx.createOscillator(), og = ctx.createGain();
-    o.type = type; og.gain.value = g;
-    o.frequency.setValueAtTime(midiHz(midi), t);
-    if (ev && ev.bends) for (const b of ev.bends) o.frequency.setTargetAtTime(midiHz(b.midi), t + b.dt, 0.018);
-    o.connect(og); og.connect(f1); oscs.push(o);
+  const dec = acc > 0 ? 0.05 + (1 - acc) * 0.1 : 0.06 + P.dec * 0.9;
+  const bends = (ev && ev.bends) || [];
+  // a pitch, or a multiple of it, that follows the slides
+  const tune = (param, mul) => { param.setValueAtTime(midiHz(midi) * mul, t); for (const b of bends) param.setTargetAtTime(midiHz(b.midi) * mul, t + b.dt, 0.018); };
+  const osc = (wave, mul = 1) => { const o = ctx.createOscillator(); if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave); tune(o.frequency, mul); oscs.push(o); return o; };
+  const into = (node, g) => { const og = ctx.createGain(); og.gain.value = g; node.connect(og); og.connect(f1); return og; };
+  if (eng === 'fm') {
+    const ratio = fmRatio(col), car = osc('sine'), mod = osc('sine', ratio), hz = ctx.createGain(), idx = ctx.createGain();
+    const most = w * w * 9 * (1 + acc * 0.6), rest = most * (0.25 + 0.5 * (1 - P.env));
+    tune(hz.gain, ratio); // the bend is in Hz: it follows the pitch
+    idx.gain.setValueAtTime(most, t); idx.gain.setTargetAtTime(rest, t + 0.004, dec / 2);
+    mod.connect(hz); hz.connect(idx); idx.connect(car.frequency);
+    into(car, 0.26);
+  } else if (eng === 'add') {
+    const b = Math.round(w * 24) / 24, fo = Math.round(col * 24) / 24;
+    into(osc(specWave(ctx, 'add:' + b + ':' + fo, () => addSpectrum(b, fo))), 0.3);
+  } else if (eng === 'table') {
+    const at = tablePos(w), far = tablePos(w + col * (1 - w)), wave = (p) => specWave(ctx, 'tab:' + p, () => tableSpectrum(p));
+    const home = into(osc(wave(at)), 0.3);
+    if (far !== at) { // the note starts further along the table and falls back
+      const away = into(osc(wave(far)), 0.3);
+      away.gain.setValueAtTime(0.3, t); away.gain.setTargetAtTime(0, t + 0.004, dec / 1.5);
+      home.gain.setValueAtTime(0, t); home.gain.setTargetAtTime(0.3, t + 0.004, dec / 1.5);
+    }
+  } else {
+    for (const [type, g, mul] of [['sawtooth', (1 - w) * 0.3, 1], ['square', w * 0.22, 1], ['square', col * 0.2, 0.5]]) if (g >= 0.003) into(osc(type, mul), g);
   }
   const base = expMap(P.cutoff, 70, 4500), peak = Math.min(16000, base * (1 + (P.env * 7 + acc * 6)));
-  const dec = acc > 0 ? 0.05 + (1 - acc) * 0.1 : 0.06 + P.dec * 0.9;
   for (const f of [f1, f2]) { f.type = 'lowpass'; f.frequency.setValueAtTime(peak, t); f.frequency.setTargetAtTime(base, t + 0.004, dec / 2.5); }
   f1.Q.value = 0.6; f2.Q.value = 1 + P.res * 19 + acc * 4;
   const lvl = (0.75 + acc * 0.6) / (1 + P.res * 0.6);
@@ -1629,7 +1779,7 @@ if (typeof module !== "undefined") module.exports = {
   NOTE_NAMES, SCALES, DARK_SCALES, SCALE_NAMES, degreeMidi,
   TRACKS, TRACK_NAMES, BASS_BASE, BASS_DEGREES, DRUM_LANES, RIM, HAT, OPEN, COW, TOM, BEATS, LINES, TEMPO_MIN, TEMPO_MAX, DELAY_STEPS,
   isHit, isAccent, ACCENT_V, PLAIN_V, blankLanes, blankCells, lanesHits, cellsNotes, hasBeat, hasLine, soundingLanes, barOf, lastBar, exclusiveHats, setBar, cleanCells, shiftCells,
-  defaultVoice, defaultAcid, ACID_KNOBS, HAT_PATS, HAT_PRESETS, hatPreset, HAT_MIN, VOICE_KNOBS, voiceAsks, voxTimes, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
+  defaultVoice, defaultAcid, ACID_KNOBS, ENGINES, ENGINE_NAMES, ENGINE_KNOBS, FM_RATIOS, engineOf, fmRatio, genAcid, addSpectrum, tableSpectrum, TABLE, cleanRange, foldDegree, fitRange, RANGE_MIN, rollLanes, rollKicks, genRoll, heatShape, heatCurve, heatTrim, HEAT_FOLD, HAT_PATS, HAT_PRESETS, hatPreset, HAT_MIN, VOICE_KNOBS, voiceAsks, voxTimes, defaultWords, cleanWords, voiceSyls, voiceSteps, hasVoice, genWords, genVoiceSteps, playVoice, VOX_PHONES, voxPhonemes, voxSyllables, defaultHats, hatRow, hatsMove, hatHits, hatFeel, newSong, hasMaterial,
   genVoice, genAcid, genAcidBeat, varyBeat, genFill, genAcidLine, mutateLine, genFeel, genKey, genKeys, genName,
   CATS, TASKS, buildPlan, taskSettled, keySettled, setTempo, setSwing, setLevel, madeBeats, madeLines, sharedHats,
   progress, readyPoints, pointWeight, deal, generate, defaultResult, touched, complete, skip, reroll, canOpen, openTask, serialize, deserialize,
